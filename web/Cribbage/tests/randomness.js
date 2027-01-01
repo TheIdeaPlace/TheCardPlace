@@ -173,7 +173,7 @@ BUILD_ORDER.forEach((id, i) => { startIndex[id] = i; });
  * second card matches the first's rank. It was more than twice that while the
  * cut compared counting value, which made a ten, jack, queen and king all equal. */
 {
-  const ROUNDS = 20000;
+  const ROUNDS = 200000;
   let player = 0, computer = 0, ties = 0, cuts = 0;
   for (let r = 0; r < ROUNDS; r++) {
     const g = new CribbageGame();
@@ -200,9 +200,13 @@ BUILD_ORDER.forEach((id, i) => { startIndex[id] = i; });
     (300 / 51).toFixed(2) + '% two random ranks should match — is the cut comparing counting ' +
     'value rather than rank, so that a ten, jack, queen and king are all equal?');
 
-  const x2 = chiSquare([[player, computer]], decided / 2);
-  check(x2 < band(1).hi,
-    'cutting for the deal favours one seat: ' + player + ' to ' + computer);
+  /* Not band(): chi-square is only near-normal with many degrees of freedom, and
+   * two seats leave one. There its "six" is about three and a half, which a fair
+   * cut passes once in 2,000 runs. The count itself is near-normal, so measure that. */
+  const sds = Math.abs(player - decided / 2) / Math.sqrt(decided / 4);
+  check(sds < 6,
+    'cutting for the deal favours one seat: ' + player + ' to ' + computer +
+    ', which is ' + sds.toFixed(1) + ' standard deviations out');
 }
 
 if (fails.length) {
