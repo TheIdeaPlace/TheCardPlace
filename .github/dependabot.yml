@@ -51,3 +51,35 @@ updates:
       nuget:
         patterns:
           - "*"
+
+  # The browser games have no dependencies today (CI installs jsdom and
+  # puppeteer without saving them). Listed so anything added later is watched.
+  - package-ecosystem: npm
+    directories:
+      - "/web/Cribbage"
+      - "/web/cribbage-multiplayer"
+      - "/web/euchre"
+      - "/web/hearts"
+      - "/web/sheephead"
+      - "/web/sheephead-multiplayer"
+      - "/web/spades"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: deps
+    groups:
+      web-games:
+        patterns:
+          - "*"
+
+  # The iOS game package. No package dependencies yet.
+  - package-ecosystem: swift
+    directory: "/ios/CardGamesKit"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: deps
+    groups:
+      swift:
+        patterns:
+          - "*"
