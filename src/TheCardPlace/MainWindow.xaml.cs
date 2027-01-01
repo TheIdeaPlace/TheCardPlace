@@ -176,6 +176,7 @@ public partial class MainWindow : Window
         Add(help, _game is null ? "_How to play the selected game" : "_How to play", "F1", ShowRules);
         Add(help, "_Keyboard shortcuts", "?", ShowKeys);
         help.Items.Add(new Separator());
+        Add(help, "Open source _licenses", "", () => { var w = HelpWindow.Licenses(); w.Owner = this; w.ShowDialog(); });
         Add(help, "_About The Card Place", "", () => new AboutWindow { Owner = this }.ShowDialog());
     }
 

@@ -38,7 +38,8 @@ const cases = record ? plan() : JSON.parse(fs.readFileSync(file, 'utf8'));
 let bad = 0;
 for (const c of cases) {
   const box = vm.createContext({});
-  for (const f of ['js/cards', 'js/game', 'js/ai', 'js/view', '../shared/js/host', '../shared/tests/conformance/play']) {
+  const words = fs.existsSync(path.join(web, c.game, 'js/words.js')) ? ['js/words'] : [];
+  for (const f of ['js/cards', 'js/game', 'js/ai', 'js/view', ...words, '../shared/js/host', '../shared/tests/conformance/play']) {
     vm.runInContext(fs.readFileSync(path.join(web, c.game, f + '.js'), 'utf8'), box, { filename: f });
   }
   const { expect, ...input } = c;

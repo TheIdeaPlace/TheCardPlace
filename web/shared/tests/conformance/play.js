@@ -4,7 +4,8 @@
  * all run THIS file against the same recorded answers in games.json, so a
  * difference between JavaScript engines shows up as a game that came out
  * differently. After every move the fingerprint takes in who moved, what every
- * seat heard, what every seat can see and what the next seat may do. Along the
+ * seat heard, what every seat can see, every review sentence and what the next
+ * seat may do. Along the
  * way it tries moves that must be refused, and takes in the reasons.
  */
 (function (global) {
@@ -42,12 +43,14 @@
       h = mix(h, answer);
       refusals++;
     }
+    var words = JSON.parse(H.words());
     function look() {
       for (var s = 0; s < c.seats; s++) {
         var got = JSON.parse(H.events(s, heard[s]));
         heard[s] = got.next;
         if (got.events.length) h = mix(h, JSON.stringify(got.events));
         h = mix(h, H.view(s));
+        for (var w = 0; w < words.length; w++) h = mix(h, H.say(words[w], s));
       }
     }
 

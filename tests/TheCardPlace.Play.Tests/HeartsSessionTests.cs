@@ -148,8 +148,8 @@ public class HeartsSessionTests
         while (s.State.Passing[0] is null) MoveFor(s);
         Assert.Null(s.State.Passing.Count > 2 ? null : "x");
         Assert.Equal(HeartsPhase.Passing, s.State.Phase);
-        Assert.False(s.ReceiveRemote(1, new HeartsAction.Pass(s.State.Players[1].Hand.Take(3).ToList())).IsOk);
-        var pass = HeartsAI.Decide(s.State, 2, new RandomSource(4))!;
+        Assert.False(s.ReceiveRemote(1, new HeartsAction.Pass(s.SeenBy(1).Players[1].Hand.Take(3).ToList())).IsOk);
+        var pass = HeartsAI.Decide(s.SeenBy(2), 2, new RandomSource(4))!;
         Assert.True(s.ReceiveRemote(2, pass).IsOk);
         Assert.Equal(HeartsPhase.Play, s.State.Phase);
     }

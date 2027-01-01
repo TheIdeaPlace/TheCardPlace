@@ -258,6 +258,21 @@ public sealed partial class AppTests : IDisposable
         Assert.NotNull(_window.FindFirstDescendant(cf => cf.ByName("Players")));
     }
 
+    [Fact]
+    public void Help_menu_opens_the_licenses_with_their_text()
+    {
+        Send(VirtualKeyShort.ALT, VirtualKeyShort.KEY_H);
+        WaitForFocus(e => e.ControlType == ControlType.MenuItem, "the Help menu");
+        Type('l');
+        WaitForFocus(e => e.ControlType == ControlType.ListItem && e.Name == "Jint", "the first license");
+        var ring = TabRing();
+        Assert.Equal(3, ring.Count);
+        var text = ring.Single(e => e.Name == "Text").AsTextBox().Text;
+        Assert.StartsWith("BSD 2-Clause License", text, StringComparison.Ordinal);
+        Send(VirtualKeyShort.ESCAPE);
+        WaitForFocus(e => e.Name == Games[0], "the games again");
+    }
+
     // ---- a table ----
 
     [Fact]

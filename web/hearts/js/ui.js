@@ -36,6 +36,7 @@
   var SH = global.SH = global.SH || {};
   var C = SH.Cards;
   var G = SH.Game;
+  var W = SH.Words;
   var AI = SH.AI;
 
   var el = {};
@@ -214,100 +215,15 @@
 
   function cardText(c) { return C.describe(c); }
 
-  function listOf(items) {
-    if (!items.length) return 'nothing';
-    if (items.length === 1) return items[0];
-    return items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1];
-  }
-
-  function handText() {
-    var hand = state.players[mySeat].hand;
-    if (!hand.length) return 'Your hand is empty.';
-    var bySuit = {};
-    hand.forEach(function (c) {
-      (bySuit[c.s] = bySuit[c.s] || []).push(C.RANK_NAME[c.r]);
-    });
-    var parts = [];
-    C.SUITS.forEach(function (s) {
-      if (!bySuit[s]) return;
-      parts.push(C.SUIT_NAME[s] + ': ' + listOf(bySuit[s]));
-    });
-    /* Grouped by suit rather than read as thirteen card names in a row. Thirteen
-     * names is forty seconds of speech and nobody can hold it; four short lists
-     * is how a player actually thinks about a hand. */
-    return parts.join('. ') + '.';
-  }
-
-  function trickText() {
-    if (!state.trick.length) return 'Nothing has been played to this trick yet.';
-    var parts = state.trick.map(function (t) {
-      return seatName(t.seat) + ' played the ' + C.name(t.card);
-    });
-    var led = state.trick[0].card.s;
-    return parts.join(', ') + '. ' + C.SUIT_NAME[led] + ' was led.';
-  }
-
-  function scoreText() {
-    return state.players.map(function (p) {
-      return p.name + ' ' + p.score;
-    }).join(', ') + '. Lowest wins.';
-  }
-
-  function pointsText() {
-    var parts = state.players.map(function (p) {
-      var n = p.takenPoints;
-      return p.name + ' ' + n + (n === 1 ? ' point' : ' points');
-    });
-    var qs = state.players.filter(function (p) {
-      return p.hasQueen;
-    });
-    var tail = qs.length ? ' ' + qs[0].name + ' has the queen of spades.'
-      : ' The queen of spades has not been played.';
-    return 'This hand: ' + parts.join(', ') + '.' + tail;
-  }
-
-  /* The last completed trick, which is the question a player asks most often
-   * after "what is in my hand" — you hear four cards go past and want the one
-   * detail you missed. */
-  function lastTrickText() {
-    if (!state.lastTrick) return 'No trick has been completed yet.';
-    var lt = state.lastTrick;
-    var parts = lt.cards.map(function (t) {
-      return seatName(t.seat) + ' played the ' + C.name(t.card);
-    });
-    return parts.join(', ') + '. ' + seatName(lt.winner) + ' took it' +
-      (lt.points ? ' with ' + lt.points + (lt.points === 1 ? ' point' : ' points') : ', no points') +
-      '.';
-  }
-
-  /* What has gone, and the two facts that decide how the rest of the hand plays:
-   * whether hearts are live, and whether the queen is still out there. */
-  function countText() {
-    var played = state.tricksPlayed;
-    var left = G.HAND - played;
-    var queenGone = state.players.some(function (p) { return p.hasQueen; });
-    return played + (played === 1 ? ' trick' : ' tricks') + ' played, ' +
-      left + ' to go. Hearts ' + (state.heartsBroken ? 'are broken' : 'have not been broken') +
-      '. The queen of spades ' + (queenGone ? 'has gone' : 'is still out') + '.';
-  }
-
-  /* Who plays after whom, from the current leader round. Trick games in this
-   * repository all answer this on O, and it is the thing a new player loses
-   * track of first. */
-  function orderText() {
-    var from = state.trick.length ? state.trick[0].seat : state.leader;
-    var names = [];
-    for (var i = 0; i < state.players.length; i++) {
-      names.push(seatName((from + i) % state.players.length));
-    }
-    return 'Play goes ' + names.join(', then ') + '.';
-  }
-
-  function whoText() {
-    return state.players.map(function (p) {
-      return p.name + ', ' + (p.occupant === 'human' ? 'you' : 'computer');
-    }).join('. ') + '.';
-  }
+  /* The sentences themselves are in words.js, which the apps use too. */
+  function handText() { return W.hand(state, mySeat); }
+  function trickText() { return W.trick(state); }
+  function scoreText() { return W.scores(state); }
+  function pointsText() { return W.pointsSoFar(state); }
+  function lastTrickText() { return W.lastTrick(state); }
+  function countText() { return W.cardsPlayed(state); }
+  function orderText() { return W.playOrder(state); }
+  function whoText() { return W.who(state, mySeat); }
 
   /* ---------------- rendering ---------------- */
 
@@ -329,33 +245,12 @@
   }
 
   function statusText() {
-    if (state.phase === 'passing') {
-      if (passedIn(mySeat)) {
-        var waiting = state.passedIn.filter(function (p) { return !p; }).length;
-        return 'You have passed. Waiting for ' + waiting +
-          (waiting === 1 ? ' player' : ' players') + '.';
-      }
-      return 'Choose three cards to pass ' +
-        (state.passDir === 'across' ? 'across' : state.passDir) + '. ' +
-        Object.keys(selected).length + ' of 3 chosen.';
+    if (state.phase === 'idle') return '';
+    var text = W.status(state, mySeat);
+    if (state.phase === 'passing' && !passedIn(mySeat)) {
+      text += ' ' + Object.keys(selected).length + ' of 3 chosen.';
     }
-    if (state.phase === 'play') {
-      if (state.turn === mySeat) {
-        return 'Your turn. ' + (state.trick.length
-          ? C.SUIT_NAME[state.trick[0].card.s] + ' was led.'
-          : 'You lead.');
-      }
-      return 'Waiting for ' + seatName(state.turn) + '.';
-    }
-    if (state.phase === 'handOver') {
-      return 'Hand ' + state.dealNumber + ' is over. ' + scoreText();
-    }
-    if (state.phase === 'gameOver') {
-      return state.winner >= 0
-        ? seatName(state.winner) + ' wins with ' + state.players[state.winner].score + '.'
-        : 'The game is over.';
-    }
-    return '';
+    return text;
   }
 
   function button(label, onClick, opts) {

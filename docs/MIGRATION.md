@@ -35,6 +35,10 @@ These are in `web/` here and not in the live games yet:
 - Hearts and Spades report an engine fault as `fatal`, so an online table stops and says so instead
   of carrying on with a broken game.
 - The Sheephead computer players go through the same checked door as everybody else's.
+- Hearts uses the Windows app's wording for its review sentences, its status line and the end of a
+  hand. "Cards played" adds what has gone by suit, the end of a hand adds the running scores, and
+  the end of a game says who reached the target. This also corrects "Who is here", which called
+  every person "you", and the queen of spades in "Cards played".
 
 ## The switch-over
 

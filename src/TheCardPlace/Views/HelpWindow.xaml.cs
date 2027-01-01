@@ -1,19 +1,39 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using TheCardPlace.Play;
 
 namespace TheCardPlace.App.Views;
 
-/// <summary>How to play a game (its rules, from the engine), or, with no game, the keyboard.</summary>
+/// <summary>
+/// Text in sections: how to play a game (its rules, from the engine), the keyboard, or the licenses.
+/// </summary>
 public partial class HelpWindow : Window
 {
     private readonly IReadOnlyList<(string Heading, string Body)> _sections;
 
-    public HelpWindow(GameKind? kind)
+    /// <summary>With no game, just the keyboard.</summary>
+    public HelpWindow(GameKind? kind) : this(
+        kind is { } g ? $"How to play {g.Title()}" : "Keyboard shortcuts",
+        kind is { } k ? [.. GameFactory.Rules(k), ("Keyboard", KeyboardHelp.Text)] : [("Keyboard", KeyboardHelp.Text)])
+    {
+    }
+
+    public static HelpWindow Licenses() => new("Open source licenses",
+        [("Jint", License("Jint")), ("Acornima", License("Acornima")), ("Jint credits", License("JintCredits"))]);
+
+    private static string License(string name)
+    {
+        var file = Application.GetResourceStream(new Uri($"/TheCardPlace;component/Licenses/{name}.txt", UriKind.Relative))!;
+        using var reader = new StreamReader(file.Stream);
+        return reader.ReadToEnd().Trim();
+    }
+
+    private HelpWindow(string title, IReadOnlyList<(string Heading, string Body)> sections)
     {
         InitializeComponent();
-        _sections = kind is { } k ? [.. GameFactory.Rules(k), ("Keyboard", KeyboardHelp.Text)] : [("Keyboard", KeyboardHelp.Text)];
-        Title = kind is { } g ? $"How to play {g.Title()}" : "Keyboard shortcuts";
+        _sections = sections;
+        Title = title;
         SectionList.ItemsSource = _sections.Select(s => s.Heading).ToList();
         SectionList.SelectedIndex = 0;
         Loaded += (_, _) =>

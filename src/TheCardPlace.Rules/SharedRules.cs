@@ -22,13 +22,15 @@ public sealed class SharedRules
 
     /// <param name="game">The game's folder under web/, such as "hearts".</param>
     /// <param name="seed">A fixed seed for tests and demos; leave out for play.</param>
-    public SharedRules(string game, int? seed = null)
+    /// <param name="random">Where the cards come from, 0 up to but not including 1. Left out, the system's generator.</param>
+    public SharedRules(string game, int? seed = null, Func<double>? random = null)
     {
         foreach (var script in Scripts) Run($"{game}/{script}");
+        if (Assembly.GetExecutingAssembly().GetManifestResourceInfo($"{game}/words.js") is not null) Run($"{game}/words.js");
         Run("shared/host.js");
         _host = _engine.Evaluate("SH.Host").AsObject();
         if (seed is { } s) Call("useSeed", s);
-        else Call("useRandom", JsValue.FromObject(_engine, new Func<double>(NextRandom)));
+        else Call("useRandom", JsValue.FromObject(_engine, random ?? NextRandom));
     }
 
     /// <summary>
@@ -65,6 +67,12 @@ public sealed class SharedRules
     /// Throws if the seat on move is a person's.
     /// </summary>
     public int BotMove() => (int)Call("botMove").AsNumber();
+
+    /// <summary>What the computer would do in a seat, as an action for <see cref="Apply"/>, or "null" when it is not on move.</summary>
+    public string Decide(int seat) => Call("decide", seat).AsString();
+
+    /// <summary>A review sentence or the status line, by its name in the game's words.js, such as "hand".</summary>
+    public string Say(string which, int seat) => Call("say", which, seat).AsString();
 
     /// <summary>{"cards":[…],"refusals":{"5H":"why not"},"bids":[…]}: what a seat may do right now.</summary>
     public string Legal(int seat) => Call("legal", seat).AsString();

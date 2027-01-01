@@ -62,8 +62,8 @@ public class TableDriverTests
     public async Task A_timed_pause_is_ended_by_continue_and_moves_on_one_play()
     {
         using var ui = new SingleThread();
-        // Seed 22: a computer player leads after the pass, so there is a pause before its play.
-        var (s, _, _, _) = ui.Run(() => Table.Make<HeartsSession>(GameKind.Hearts, 22, Pace.Relaxed));
+        // Seed 2: a computer player leads after the pass, so there is a pause before its play.
+        var (s, _, _, _) = ui.Run(() => Table.Make<HeartsSession>(GameKind.Hearts, 2, Pace.Relaxed));
         ui.Run(() => { s.Start(); PassFor(s); });
         await ui.Until(() => s.Gate.IsWaiting, "a pause before the computer's lead");
         var played = ui.Run(() => s.State.Trick.Count);

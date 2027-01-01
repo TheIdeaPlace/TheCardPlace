@@ -1,22 +1,35 @@
 using System.Globalization;
 using TheCardPlace.Core;
 using TheCardPlace.Hearts;
+using TheCardPlace.Play.Shared;
 
 namespace TheCardPlace.Play.Games;
 
-/// <summary>One game of hearts from the player's chair. A port of the iOS HeartsSession.</summary>
+/// <summary>
+/// One game of hearts from the player's chair. The rules, the computer players and the review
+/// sentences are the shared ones in web/hearts/js; this is the screen's side of them.
+/// </summary>
 public sealed class HeartsSession : GameSession<HeartsState, HeartsAction>
 {
     /// <summary>Cards chosen to pass, in the order chosen.</summary>
     private readonly List<Card> _selected = [];
 
     public HeartsSession(AppSettings settings, Announcer announcer, RandomSource? rng = null)
-        : base(GameKind.Hearts, settings, announcer, new HeartsEngine(), rng) { }
+        : this(settings, announcer, new SharedHeartsEngine(viewer: 0), rng) { }
+
+    /// <summary>For tests that deal particular cards.</summary>
+    internal HeartsSession(AppSettings settings, Announcer announcer, SharedHeartsEngine engine, RandomSource? rng = null)
+        : base(GameKind.Hearts, settings, announcer, engine, rng) { }
+
+    private SharedHeartsEngine Rules => (SharedHeartsEngine)Engine;
+
+    /// <summary>The table as another seat sees it, for tests that play a remote seat.</summary>
+    internal HeartsState SeenBy(int seat) => Rules.SeenBy(seat);
 
     protected override HeartsState CreateState()
     {
         var gs = Settings.For(GameKind.Hearts);
-        return HeartsGame.CreateGame(new HeartsConfig
+        return Rules.CreateTable(new HeartsConfig
         {
             Names = Settings.Names(HeartsGame.Seats),
             Difficulty = gs.Difficulty,
@@ -31,7 +44,7 @@ public sealed class HeartsSession : GameSession<HeartsState, HeartsAction>
     private string Name(int seat) => State.Players[seat].Name;
     protected override string SeatName(int seat) => Name(seat);
 
-    public override string Status => HeartsReview.Status(State, Me);
+    public override string Status => Rules.Say("status");
     public override int HandCapacity => HeartsGame.HandSize;
     public override bool InProgress => State.Phase is not (HeartsPhase.GameOver or HeartsPhase.Idle);
 
@@ -47,9 +60,8 @@ public sealed class HeartsSession : GameSession<HeartsState, HeartsAction>
                     return hand.Select(c => new HandCard(c, HeartsCards.Describe(c), !passed,
                         passed ? "you have already passed" : null, _selected.Contains(c), Badge(c))).ToList();
                 case HeartsPhase.Play when IsMyTurn:
-                    var legal = HeartsGame.LegalPlays(State, Me);
-                    return hand.Select(c => new HandCard(c, HeartsCards.Describe(c), legal.Contains(c),
-                        legal.Contains(c) ? null : HeartsGame.WhyNot(State, Me, c), false, Badge(c))).ToList();
+                    return hand.Select(c => (Card: c, Why: Rules.WhyNot(c))).Select(x =>
+                        new HandCard(x.Card, HeartsCards.Describe(x.Card), x.Why is null, x.Why, false, Badge(x.Card))).ToList();
                 default:
                     return hand.Select(c => new HandCard(c, HeartsCards.Describe(c), Badge: Badge(c))).ToList();
             }
@@ -133,14 +145,14 @@ public sealed class HeartsSession : GameSession<HeartsState, HeartsAction>
 
     public override IReadOnlyList<ReviewItem> Reviews =>
     [
-        new("Hand", 'h', () => HeartsReview.Hand(State, Me)),
-        new("Trick", 't', () => HeartsReview.Trick(State, Me)),
-        new("Last trick", 'l', () => HeartsReview.LastTrick(State, Me)),
-        new("Scores", 's', () => HeartsReview.Scores(State, Me)),
-        new("Points so far", 'p', () => HeartsReview.PointsSoFar(State, Me)),
-        new("Cards played", 'c', () => HeartsReview.CardsPlayed(State, Me)),
-        new("Play order", 'o', () => HeartsReview.PlayOrder(State, Me)),
-        new("Who is here", 'w', () => HeartsReview.Who(State, Me)),
+        new("Hand", 'h', () => Rules.Say("hand")),
+        new("Trick", 't', () => Rules.Say("trick")),
+        new("Last trick", 'l', () => Rules.Say("lastTrick")),
+        new("Scores", 's', () => Rules.Say("scores")),
+        new("Points so far", 'p', () => Rules.Say("pointsSoFar")),
+        new("Cards played", 'c', () => Rules.Say("cardsPlayed")),
+        new("Play order", 'o', () => Rules.Say("playOrder")),
+        new("Who is here", 'w', () => Rules.Say("who")),
         new("Status", null, () => Status),
     ];
 
@@ -178,7 +190,7 @@ public sealed class HeartsSession : GameSession<HeartsState, HeartsAction>
                     Announcer.Error($"Not your turn. Waiting for {Name(State.Turn)}.");
                     return;
                 }
-                if (HeartsGame.WhyNot(State, Me, item.Card) is { } why)
+                if (Rules.WhyNot(item.Card) is { } why)
                 {
                     Announcer.Error($"{item.Card.Name} cannot be played: {why}.");
                     return;
@@ -215,7 +227,7 @@ public sealed class HeartsSession : GameSession<HeartsState, HeartsAction>
 
     private void NextHand()
     {
-        if (!HeartsGame.CanDeal(State)) return;
+        if (!Rules.CanDeal) return;
         Act(new HeartsAction.NextHand());
     }
 
