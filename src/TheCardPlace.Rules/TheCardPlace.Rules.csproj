@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The shared rules: the same JavaScript the web games and the online rooms run, in Jint,
+       a JavaScript engine written in .NET. Linked from web/, never copied. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Jint" Version="4.20.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <RuleGame Include="hearts;spades;euchre;cribbage-multiplayer;sheephead-multiplayer">
+      <Game>%(Identity)</Game>
+    </RuleGame>
+    <EmbeddedResource Include="@(RuleGame->'..\..\web\%(Identity)\js\cards.js')" LogicalName="%(Game)/cards.js" />
+    <EmbeddedResource Include="@(RuleGame->'..\..\web\%(Identity)\js\game.js')" LogicalName="%(Game)/game.js" />
+    <EmbeddedResource Include="@(RuleGame->'..\..\web\%(Identity)\js\ai.js')" LogicalName="%(Game)/ai.js" />
+    <EmbeddedResource Include="@(RuleGame->'..\..\web\%(Identity)\js\view.js')" LogicalName="%(Game)/view.js" />
+    <EmbeddedResource Include="..\..\web\shared\js\host.js" LogicalName="shared/host.js" />
+  </ItemGroup>
+</Project>

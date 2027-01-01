@@ -1,0 +1,75 @@
+# One set of rules
+
+**Decision:** the browser games' JavaScript (`cards.js`, `game.js`, `ai.js` and `view.js` in each
+game's `web/<game>/js/`) is the one copy of the rules, the computer players and what each seat may
+see. Windows and iOS run those files instead of their own C# and Swift versions. Screens, focus,
+speech, pace, storage and networking stay native.
+
+**Status:** proven for the rules on their own. No app uses them yet. The C# and Swift engines stay
+until each game's replacement has passed on that platform.
+
+## Why JavaScript
+
+- It is already the referee. The five online rooms run these exact files, so a game between
+  platforms uses them whatever the apps do offline.
+- It needs nothing from a browser: no page, timers, clock or storage, only `Math.random`.
+- iOS includes a JavaScript engine (JavaScriptCore), so the app gains no dependency. The scripts
+  ship inside the app; nothing is downloaded.
+- Windows uses Jint, a JavaScript engine written in .NET. It has no native files, so the single
+  signed program for x64 and Arm64 keeps working.
+
+## What else was considered
+
+| Choice | Why not |
+| --- | --- |
+| A Rust or C++ core with WebAssembly for the web | A fourth rewrite of five games, native builds for every processor, and new server code for rooms that work today |
+| Compiling the C# or Swift engines to WebAssembly | Large downloads for a web page, and the live rooms would have to be replaced |
+| Keeping three versions with shared tests | It is what we have, and every rule change is still made three times |
+| V8 on Windows (ClearScript) | Faster, but adds native files for each processor. It is the fallback if Jint is ever too slow |
+
+## How it fits together
+
+`web/shared/js/host.js` is the door: one table, JSON in and out. `src/TheCardPlace.Rules` opens it
+on Windows and `ios/CardGamesKit/Sources/SharedRules` on iOS, with the same methods. An app gives
+it real random numbers; a seed is for tests and demos.
+
+Each table has its own JavaScript engine, because every game uses the same global names.
+
+The host offers what a screen needs: each seat's view, what it has heard, what it may play and why
+a card is refused, computer moves, who is in each chair, settings, saving and loading. Its
+comments say what to do when something goes wrong.
+
+## The proof
+
+`web/shared/tests/conformance/games.json` holds 39 seeded games. Node, Jint and JavaScriptCore each
+play them and must produce the same fingerprint. After every move it takes in who moved, what every
+seat heard, what every seat can see and what the next seat may play. It also tries thousands of
+moves that must be refused, and takes in the reasons.
+
+- Hearts, Spades, Euchre and Cribbage are played to the end of the game.
+- Sheephead has no end. It is played with 3 to 6 players, with leasters, redeals and doublers.
+- Euchre, Cribbage and Sheephead are played at every difficulty. The Hearts and Spades computer
+  players don't use the setting.
+
+It doesn't cover a person's own moves, or starting a second game at the same table.
+
+Speed on a desktop PC with Jint: most moves take a few milliseconds. The slowest is a Cribbage
+discard, up to about 450 ms in a fresh process and 90 ms after, so computer moves run away from the
+UI thread. iPhone speed is not measured yet. Apps there run JavaScriptCore without its just-in-time
+compiler, which a simulator may have, so it has to be timed on a real phone.
+
+## Before this was built
+
+JavaScript and C# were run on the same deals for all five games, and matched in rules, scoring and
+every computer decision. Swift was compared by reading. `docs/rules-comparison/` has each game's
+remaining differences, which are mostly wording, settings and bugs.
+
+## Moving a game over
+
+1. Settle the differences listed for it in `docs/rules-comparison/`.
+2. Move its review sentences out of `ui.js` into a shared file, so the apps can use them.
+3. Put the app's screen on the shared rules, with its existing tests passing unchanged.
+4. Time the slowest computer move on a real phone.
+5. Ship the license notices for Jint (BSD-2-Clause) and its parser, Acornima (BSD-3-Clause), with
+   the Windows app.
+6. Keep the old engine for one release, then remove it.

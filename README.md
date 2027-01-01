@@ -19,6 +19,9 @@ GitHub runs the tests for whatever a pull request touches:
 - `ios-tests.yml`: the Swift engines, and the app on a simulator
 - `tests.yml`: the Windows engines and the app itself
 
+All three also play the recorded games in `web/shared/tests/conformance/games.json` with the shared
+rules, and must get the same result. [docs/SHARED-RULES.md](docs/SHARED-RULES.md) explains why.
+
 ## Where things are going
 
 [Issue #7](https://github.com/TheIdeaPlace/TheCardPlace/issues/7) is the plan: one repository, then

@@ -149,6 +149,22 @@ for (const g of GAMES) {
   check(seats.some(s => s === -1),
     g.dir + ': seatToAct never returned -1, so the between-hands case was never reached');
 
+  /* ---- a broken table says so in the same word everywhere ---------------
+   *
+   * The room throws the table away when an answer is `fatal`. Hearts and Spades
+   * said `fault`, so their broken tables were treated as an ordinary refusal
+   * and went on being played. */
+  {
+    const broken = G.createGame(seatOptions(g.dir));
+    for (let n = 0; n < 400 && broken.phase !== 'play'; n++) if (!advance(SH, G, broken)) break;
+    const seat = G.seatToAct(broken);
+    for (const p of broken.players) p.hand = null;
+    broken.trick = null;
+    const r = G.applyAction(broken, seat, { type: 'play', card: '9C' });
+    check(r && r.ok === false && r.fatal === true,
+      g.dir + ': an engine fault came back as ' + JSON.stringify(r) + ', without fatal: true');
+  }
+
   /* ---- the opening hand is drawn, not assigned --------------------------
    *
    * A person playing alone is put in one seat and left there, so any seat the
@@ -229,7 +245,10 @@ function advance(SH, G, state) {
     if (G.canDeal(state)) return ok(G.applyAction(state, 0, { type: 'nextHand' }));
     return false;
   }
-  try { SH.AI.act(state); } catch (e) { return false; }
+  let moved;
+  try { moved = SH.AI.act(state); } catch (e) { return false; }
+  /* The apps use the answer to say who moved. */
+  check(moved === seat, 'AI.act answered ' + moved + ' when seat ' + seat + ' was to move, in phase ' + state.phase);
   return true;
 }
 

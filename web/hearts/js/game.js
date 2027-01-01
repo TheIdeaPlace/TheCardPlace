@@ -537,7 +537,7 @@
        * so `ok: false` from it genuinely means nothing changed. A throw does
        * not: doPlay removes the card from the hand and pushes it onto the trick
        * before it ever reaches the scoring. */
-      return { ok: false, reason: 'the game hit a fault and cannot continue', fault: true };
+      return { ok: false, reason: 'the game hit a fault and cannot continue', fatal: true };
     }
     return { ok: false, reason: 'unknown action' };
   }

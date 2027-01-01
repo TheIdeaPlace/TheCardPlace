@@ -28,6 +28,14 @@ history, releases and `v1.0.0` tag are unchanged.
   then here.
 - `v*` tags are Windows releases only. iOS versions are in `ios/project.yml`.
 
+## Changes that go live at the switch-over
+
+These are in `web/` here and not in the live games yet:
+
+- Hearts and Spades report an engine fault as `fatal`, so an online table stops and says so instead
+  of carrying on with a broken game.
+- The Sheephead computer players go through the same checked door as everybody else's.
+
 ## The switch-over
 
 1. Publish the site from here to `theideaplace.github.io/TheCardPlace/`. It is the same origin, so

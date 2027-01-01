@@ -9,10 +9,14 @@ on:
   push:
     branches: [main]
   pull_request:
-    # Nothing in these builds into the Windows app.
+    # web/<game>/js is the shared rules, which build into TheCardPlace.Rules, so only what
+    # can't reach a Windows build is skipped.
     paths-ignore:
-      - 'web/**'
       - 'ios/**'
+      - 'web/**/*.html'
+      - 'web/**/*.css'
+      - 'web/**/*.md'
+      - 'web/*/worker/**'
 
 permissions:
   contents: read

@@ -291,20 +291,37 @@
 
   /* ---------------- driver ---------------- */
 
-  function act(state) {
-    var p = state.turn;
-    if (state.phase === 'pick') {
-      if (shouldPick(state, p)) SH.Game.doPick(state, p);
-      else SH.Game.doPass(state, p);
-    } else if (state.phase === 'bury') {
-      SH.Game.doBury(state, p, chooseBury(state, p));
-    } else if (state.phase === 'play') {
-      SH.Game.doPlay(state, p, chooseCard(state, p));
+  function decide(state, p) {
+    switch (state.phase) {
+      case 'pick': return { type: shouldPick(state, p) ? 'pick' : 'pass' };
+      case 'bury': return { type: 'bury', cards: chooseBury(state, p) };
+      case 'play': return { type: 'play', card: chooseCard(state, p) };
     }
+    return null;
+  }
+
+  /* Take one turn for whoever is on move. Returns the seat acted for, or -1.
+   *
+   * Through the gate, like every other game. This used to call doPick, doBury
+   * and doPlay directly and ignore a refusal, so a refused move would have left
+   * the table asking the same seat for ever with nothing said. Throwing lets
+   * the room announce a fault. */
+  function act(state) {
+    var p = SH.Game.seatToAct(state);
+    if (p < 0) return -1;
+    var action = decide(state, p);
+    if (!action) throw new Error('the computer had no move at phase ' + state.phase);
+    var r = SH.Game.applyAction(state, p, action);
+    if (!r.ok) {
+      throw new Error('the computer\'s move was refused: ' + (r.reason || 'no reason given') +
+        ' (' + action.type + ' at ' + state.phase + ', seat ' + p + ')');
+    }
+    return p;
   }
 
   SH.AI = {
     act: act,
+    decide: decide,
     shouldPick: shouldPick,
     chooseBury: chooseBury,
     chooseCard: chooseCard,
