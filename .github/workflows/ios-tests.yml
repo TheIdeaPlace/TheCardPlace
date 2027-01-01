@@ -60,14 +60,21 @@ jobs:
         run: |
           brew install xcodegen
           xcodegen generate
-      - name: Play a hand of each game
+      # Built before the simulator starts, so the two don't compete for the machine.
+      - name: Build the app and its tests
         run: |
           set -euo pipefail
           ID=$(scripts/iphone-simulator.sh)
           xcodebuild -project TheCardPlace.xcodeproj -scheme TheCardPlace \
+            -destination "id=$ID" CODE_SIGNING_ALLOWED=NO build-for-testing
+      - name: Play a hand of each game
+        run: |
+          set -euo pipefail
+          ID=$(scripts/ready-simulator.sh)
+          xcodebuild -project TheCardPlace.xcodeproj -scheme TheCardPlace \
             -destination "id=$ID" -resultBundlePath "$RUNNER_TEMP/app.xcresult" \
             -skip-testing:TheCardPlaceUITests/ScreenshotUITests \
-            CODE_SIGNING_ALLOWED=NO test
+            CODE_SIGNING_ALLOWED=NO test-without-building
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
