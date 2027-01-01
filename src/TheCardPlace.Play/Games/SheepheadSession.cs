@@ -69,13 +69,13 @@ public sealed class SheepheadSession : GameSession<SheepheadState, SheepheadActi
         return t.Length > 1 && char.IsLower(t[1]) ? char.ToLowerInvariant(t[0]) + t[1..] : t;
     }
 
-    public override string Status => SheepheadReview.Status(State, Me);
+    protected override string StatusText => SheepheadReview.Status(State, Me);
 
     /// <summary>The deal plus the blind, which the picker holds until the bury.</summary>
     public override int HandCapacity => State.Spec.Hand + State.Spec.Blind;
 
     /// <summary>There is no end to the game; a hand under way is what leaving would lose.</summary>
-    public override bool InProgress => State.Phase is SheepheadPhase.Pick or SheepheadPhase.Bury or SheepheadPhase.Play;
+    protected override bool UnderWay => State.Phase is SheepheadPhase.Pick or SheepheadPhase.Bury or SheepheadPhase.Play;
 
     /// <summary>"trump" or "N pts": short enough to print on the face of the card.</summary>
     private static string Badge(Card c) => SheepheadCards.IsTrump(c) ? "trump" : Num(SheepheadCards.Points(c)) + " pts";
@@ -215,7 +215,7 @@ public sealed class SheepheadSession : GameSession<SheepheadState, SheepheadActi
             ];
         }).ToList(), NamedFrom: 4);
 
-    public override GameControl Primary => State.Phase switch
+    protected override GameControl PrimaryControl => State.Phase switch
     {
         SheepheadPhase.Idle => Idle("Dealing"),
         SheepheadPhase.Pick when IsMyTurn => Idle("Pick up the blind or pass", "Choose Pick up the blind or Pass"),
@@ -227,12 +227,12 @@ public sealed class SheepheadSession : GameSession<SheepheadState, SheepheadActi
         _ => new GameControl("Deal the next hand", NextHand, "deal", 'n'),
     };
 
-    public override IReadOnlyList<GameControl> Secondary =>
+    protected override IReadOnlyList<GameControl> SecondaryControls =>
         State.Phase == SheepheadPhase.Pick && IsMyTurn
             ? [new GameControl("Pick up the blind", Pick, "pick"), new GameControl("Pass", Pass, "pass")]
             : [];
 
-    public override IReadOnlyList<ReviewItem> Reviews =>
+    protected override IReadOnlyList<ReviewItem> ReviewItems =>
     [
         new("Hand", 'h', () => SheepheadReview.Hand(State, Me)),
         new("Trick", 't', () => SheepheadReview.Trick(State, Me)),
@@ -261,7 +261,7 @@ public sealed class SheepheadSession : GameSession<SheepheadState, SheepheadActi
     /// <summary>Who the table is waiting on, for a refusal.</summary>
     private string WaitingFor => $"Not your turn. Waiting for {Name(Engine.SeatToAct(State) ?? State.Turn)}.";
 
-    public override void Activate(HandCard item)
+    protected override void Choose(HandCard item)
     {
         switch (State.Phase)
         {

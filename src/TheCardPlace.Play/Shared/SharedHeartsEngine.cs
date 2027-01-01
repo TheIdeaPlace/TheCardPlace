@@ -34,6 +34,9 @@ public sealed class SharedHeartsEngine : IGameEngine<HeartsState, HeartsAction>
         _random = random;
     }
 
+    /// <summary>The table's rules, for tests that break them on purpose.</summary>
+    internal SharedRules Table => _rules;
+
     public HeartsState CreateTable(HeartsConfig config)
     {
         var rules = new SharedRules("hearts", random: _random ?? (() => _rng.NextUnit()));
@@ -42,12 +45,34 @@ public sealed class SharedHeartsEngine : IGameEngine<HeartsState, HeartsAction>
             names = config.Names,
             pointsToWin = config.PointsToWin,
             difficulty = config.Difficulty.ToString().ToLowerInvariant(),
-        }));
+        }), Seated(config));
         _rules = rules;
         _heard = -1;
         _state = new HeartsState { Config = config };
         Refresh();
         return _state;
+    }
+
+    /// A person in seat 0 and the computer in the rest, except where the config says.
+    private static string? Seated(HeartsConfig config) => config.Occupants is not { } who ? null
+        : JsonSerializer.Serialize(Enumerable.Range(0, HeartsGame.Seats).Select(i =>
+            (i < who.Count ? who[i] : i == 0 ? Occupant.Human : Occupant.Bot) == Occupant.Human ? "human" : "bot"));
+
+    /// <summary>
+    /// Plays a throwaway deal, so the first real table opens at once: the JavaScript engine is slow
+    /// the first time it runs. Call it away from the UI thread.
+    /// </summary>
+    public static void WarmUp()
+    {
+        var engine = new SharedHeartsEngine(viewer: 0);
+        var state = engine.CreateTable(new HeartsConfig { Occupants = [Occupant.Bot] });
+        var rng = new RandomSource();
+        engine.Apply(state, 0, new HeartsAction.Start(), rng);
+        for (var i = 0; i < 8 && engine.SeatToAct(state) is int seat; i++)
+            engine.Apply(state, seat, engine.Decide(state, seat, rng)!, rng);
+        if (state.Phase == HeartsPhase.Play) engine.WhyNot(default);
+        engine.Say("status");
+        engine.Say("hand");
     }
 
     public int Seats(HeartsState state) => state.Players.Count;
@@ -121,9 +146,12 @@ public sealed class SharedHeartsEngine : IGameEngine<HeartsState, HeartsAction>
         _legal = null;
         Fill(_state, _viewer);
         var heard = Read<Heard>(_rules.Events(_viewer, _heard));
+        // All of them are read before any is kept, so one that can't be read loses none.
+        var events = heard.Events.Select(e => (Kind: Enum.Parse<EventKind>(e.Kind, ignoreCase: true), e.Text, e.Seat,
+            Cards: e.Card is { } c ? new[] { CardOf(c) } : null)).ToList();
         _heard = heard.Next;
-        foreach (var e in heard.Events)
-            _state.Log.Add(Enum.Parse<EventKind>(e.Kind, ignoreCase: true), e.Text, e.Seat, e.Card is { } c ? [CardOf(c)] : null);
+        // A "you" line was written for this seat alone.
+        foreach (var e in events) _state.Log.Add(e.Kind, e.Text, e.Seat, e.Cards, e.Kind == EventKind.You ? _viewer : null);
     }
 
     private void Fill(HeartsState state, int seat)

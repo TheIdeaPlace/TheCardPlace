@@ -44,9 +44,9 @@ public sealed class HeartsSession : GameSession<HeartsState, HeartsAction>
     private string Name(int seat) => State.Players[seat].Name;
     protected override string SeatName(int seat) => Name(seat);
 
-    public override string Status => Rules.Say("status");
+    protected override string StatusText => Rules.Say("status");
     public override int HandCapacity => HeartsGame.HandSize;
-    public override bool InProgress => State.Phase is not (HeartsPhase.GameOver or HeartsPhase.Idle);
+    protected override bool UnderWay => State.Phase is not (HeartsPhase.GameOver or HeartsPhase.Idle);
 
     public override IReadOnlyList<HandCard> Hand
     {
@@ -79,7 +79,7 @@ public sealed class HeartsSession : GameSession<HeartsState, HeartsAction>
             HeartsTrickPlay? winning = null;
             foreach (var p in State.Trick)
                 if (winning is null || HeartsCards.Beats(p.Card, winning.Card)) winning = p;
-            var toAct = Engine.SeatToAct(State);
+            var toAct = IsBroken ? null : Engine.SeatToAct(State);
             return State.Players.Select(p =>
             {
                 var play = State.Trick.FirstOrDefault(t => t.Seat == p.Index);
@@ -132,7 +132,7 @@ public sealed class HeartsSession : GameSession<HeartsState, HeartsAction>
 
     private static string Num(int n) => n.ToString(CultureInfo.InvariantCulture);
 
-    public override GameControl Primary => State.Phase switch
+    protected override GameControl PrimaryControl => State.Phase switch
     {
         HeartsPhase.Idle => Idle("Dealing"),
         HeartsPhase.Passing when State.Passing[Me] is not null => Idle("Waiting for the others"),
@@ -143,7 +143,7 @@ public sealed class HeartsSession : GameSession<HeartsState, HeartsAction>
         _ => new GameControl("Start a new game", NewGame, "new", 'n'),
     };
 
-    public override IReadOnlyList<ReviewItem> Reviews =>
+    protected override IReadOnlyList<ReviewItem> ReviewItems =>
     [
         new("Hand", 'h', () => Rules.Say("hand")),
         new("Trick", 't', () => Rules.Say("trick")),
@@ -156,7 +156,7 @@ public sealed class HeartsSession : GameSession<HeartsState, HeartsAction>
         new("Status", null, () => Status),
     ];
 
-    public override void Activate(HandCard item)
+    protected override void Choose(HandCard item)
     {
         switch (State.Phase)
         {

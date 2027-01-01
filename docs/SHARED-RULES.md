@@ -71,10 +71,13 @@ remaining differences, which are mostly wording, settings and bugs.
 - `src/TheCardPlace.Play/Shared/SharedHeartsEngine.cs` runs the rules for the Windows table. It
   fills in the screen's state from what the player's seat may see, so the screen already works from
   what an online table would send.
-- `SharedHeartsTests` plays 12 whole games on the old and new engines together, from all four
-  seats, and compares every spoken line, review sentence, refusal and computer choice. They match.
-- A computer move takes about 1 ms on a desktop PC. The first table takes about 0.2 seconds to set
-  up.
+- `SharedHeartsTests` plays 40 whole games on the old and new engines together, from all four
+  seats, and compares every spoken line, review sentence and computer choice, and the refusals it
+  tries. They match. One refusal is known to differ and isn't tried: a pass with both a repeated
+  card and a card not held, which the screen can't send.
+- A computer move takes about 1 ms on a desktop PC. The first table in the packaged program took
+  0.6 to 0.85 seconds, so the app warms the rules up in the background once its window is open.
+- After a fault the table stops, says so, and offers a new game.
 
 ## Moving a game over
 

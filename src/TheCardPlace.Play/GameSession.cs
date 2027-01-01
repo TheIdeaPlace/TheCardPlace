@@ -44,7 +44,18 @@ public abstract class GameSession : IDisposable
     /// <summary>Focus should move to the phase's choices (a bid, a pick). Raised when it becomes the player's turn to choose.</summary>
     public event Action? FocusChoicesRequested;
 
-    public abstract string Status { get; }
+    /// <summary>
+    /// What the table says once the game itself has gone wrong. The state can't be trusted then, so
+    /// nothing more is asked of the rules: the status, the reviews and the cards all answer with
+    /// this, and the one control starts a new game.
+    /// </summary>
+    public const string BrokenText = "The game hit a fault and can't continue. Start a new game with Ctrl+N.";
+
+    /// <summary>True after a fault, until a new game.</summary>
+    public bool IsBroken { get; protected set; }
+
+    public string Status => IsBroken ? BrokenText : StatusText;
+    protected abstract string StatusText { get; }
     public abstract IReadOnlyList<HandCard> Hand { get; }
     /// <summary>The most cards the hand holds in this game, so the hand area keeps its size.</summary>
     public abstract int HandCapacity { get; }
@@ -65,12 +76,23 @@ public abstract class GameSession : IDisposable
     /// press, a dimmed control that says what the game is waiting for and reads the status.
     /// While the pace gate is paused the screen shows Continue in its place.
     /// </summary>
-    public abstract GameControl Primary { get; }
-    public virtual IReadOnlyList<GameControl> Secondary => [];
-    public abstract IReadOnlyList<ReviewItem> Reviews { get; }
+    public GameControl Primary => IsBroken ? new GameControl("Start a new game", NewGame, "new", 'n') : PrimaryControl;
+    protected abstract GameControl PrimaryControl { get; }
+
+    public IReadOnlyList<GameControl> Secondary => IsBroken ? [] : SecondaryControls;
+    protected virtual IReadOnlyList<GameControl> SecondaryControls => [];
+
+    public IReadOnlyList<ReviewItem> Reviews =>
+        IsBroken ? ReviewItems.Select(r => r with { Text = () => BrokenText }).ToList() : ReviewItems;
+    protected abstract IReadOnlyList<ReviewItem> ReviewItems { get; }
 
     /// <summary>Enter or Space on a card: play it, or choose it for a pass, a discard, a bury.</summary>
-    public abstract void Activate(HandCard card);
+    public void Activate(HandCard card)
+    {
+        if (IsBroken) Announcer.Error(BrokenText);
+        else Choose(card);
+    }
+    protected abstract void Choose(HandCard card);
 
     public abstract void NewGame();
 
@@ -78,7 +100,8 @@ public abstract class GameSession : IDisposable
     public abstract void Start();
 
     /// <summary>True while a game is under way and leaving would lose it.</summary>
-    public abstract bool InProgress { get; }
+    public bool InProgress => !IsBroken && UnderWay;
+    protected abstract bool UnderWay { get; }
 
     /// <summary>
     /// The N key, as in the browser games: Continue during a pause, or the primary when it is one
@@ -177,7 +200,7 @@ public abstract class GameSession<TState, TAction> : GameSession
     /// <summary>A seat's name, for messages the table itself writes.</summary>
     protected virtual string SeatName(int seat) => $"seat {seat + 1}";
 
-    public bool IsMyTurn => Engine.SeatToAct(State) == Me;
+    public bool IsMyTurn => !IsBroken && Engine.SeatToAct(State) == Me;
 
     public override void Start()
     {
@@ -193,6 +216,7 @@ public abstract class GameSession<TState, TAction> : GameSession
         // The engine rebuilds from its config, so the config is brought up to date first: rules
         // changed in the hub take effect here. Its log starts again at one.
         State = CreateState();
+        IsBroken = false;
         _lastEventId = 0;
         AddLog("New game.");
         Apply(StartAction);
@@ -206,6 +230,20 @@ public abstract class GameSession<TState, TAction> : GameSession
     {
         CancelRun();
         base.Stop();
+    }
+
+    /// <summary>
+    /// The game itself broke: stop the computer players and say so. The cause goes in the log, for
+    /// a bug report; it is no use to a player at the table.
+    /// </summary>
+    private void Break(string cause)
+    {
+        if (IsBroken) return;
+        IsBroken = true;
+        CancelRun();
+        AddLog("Fault: " + cause);
+        Announcer.Error(BrokenText);
+        RaiseChanged();
     }
 
     private void CancelRun()
@@ -230,14 +268,10 @@ public abstract class GameSession<TState, TAction> : GameSession
     /// <summary>Applies an action for the local seat without starting the computer players.</summary>
     protected bool Apply(TAction action, int? seat = null)
     {
-        ActionResult r;
-        try
+        var r = Send(seat ?? Me, action);
+        if (r.IsFault)
         {
-            r = Engine.Apply(State, seat ?? Me, action, _rng);
-        }
-        catch (Exception ex)
-        {
-            Announcer.Error("Something went wrong in the game: " + ex.Message);
+            Break(r.Reason ?? "no cause given");
             return false;
         }
         if (!r.IsOk)
@@ -251,6 +285,20 @@ public abstract class GameSession<TState, TAction> : GameSession
         return true;
     }
 
+    /// <summary>An action to the engine. An exception leaves the state half changed, so it is a fault too.</summary>
+    private ActionResult Send(int seat, TAction action)
+    {
+        if (IsBroken) return ActionResult.Faulted(BrokenText);
+        try
+        {
+            return Engine.Apply(State, seat, action, _rng);
+        }
+        catch (Exception ex)
+        {
+            return ActionResult.Faulted(ex.Message);
+        }
+    }
+
     /// <summary>
     /// An action from a player at another computer. Accepted only for a seat this table says is
     /// remote, and only through the same gate as everyone else's.
@@ -259,7 +307,8 @@ public abstract class GameSession<TState, TAction> : GameSession
     {
         if (seat < 0 || seat >= Controllers.Length || Controllers[seat] != SeatController.Remote)
             return ActionResult.Refused("that seat is not played from another computer");
-        var r = Engine.Apply(State, seat, action, _rng);
+        var r = Send(seat, action);
+        if (r.IsFault) Break(r.Reason ?? "no cause given");
         if (r.IsOk)
         {
             Speak(Drain());
@@ -309,8 +358,9 @@ public abstract class GameSession<TState, TAction> : GameSession
                 var action = Engine.Decide(State, seat, _rng);
                 if (action is null)
                 {
-                    Announcer.Error($"The computer could not find a move for {SeatName(seat)}. Start a new game with Ctrl+N.");
-                    break;
+                    Speak(held);
+                    Break($"the computer could not find a move for {SeatName(seat)}");
+                    return;
                 }
                 // Held plays wait for the end of the run: that is what gathering them means.
                 if (Engine.PausesBefore(State, action))
@@ -318,11 +368,12 @@ public abstract class GameSession<TState, TAction> : GameSession
                     await Gate.WaitAsync(Pace, token);
                     if (token.IsCancellationRequested) return;
                 }
-                var r = Engine.Apply(State, seat, action, _rng);
+                var r = Send(seat, action);
                 if (!r.IsOk)
                 {
-                    Announcer.Error($"The computer's move was refused: {r.Reason ?? "no reason given"}.");
-                    break;
+                    Speak(held);
+                    Break($"the computer's move for {SeatName(seat)} failed: {r.Reason ?? "no reason given"}");
+                    return;
                 }
                 var parts = Drain();
                 if (!batching) Speak(parts);
@@ -342,7 +393,12 @@ public abstract class GameSession<TState, TAction> : GameSession
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Announcer.Error("Something went wrong in the game: " + ex.Message);
+            if (!token.IsCancellationRequested)
+            {
+                Speak(held);
+                Break(ex.Message);
+            }
+            return;
         }
         if (token.IsCancellationRequested) return;
         Speak(held);

@@ -36,18 +36,29 @@ public class SharedHeartsTests
         }
     }
 
-    public static TheoryData<int, int> Tables()
+    /// <summary>
+    /// Every target from every seat, half with the computer's choices and half with any legal
+    /// pass and card. A target of 1 ends at the first hand, where ties are common.
+    /// </summary>
+    [Fact]
+    public void Whole_games_match_the_old_engine_word_for_word()
     {
-        var data = new TheoryData<int, int>();
-        for (var seed = 1; seed <= 12; seed++) data.Add(seed, seed % 4);
-        return data;
+        int ties = 0, moons = 0, seed = 0;
+        foreach (var anyLegal in new[] { false, true })
+            foreach (var target in new[] { 1, 1, 1, 50, 100 })
+                for (var viewer = 0; viewer < 4; viewer++)
+                {
+                    var end = PlayBoth(++seed, viewer, target, anyLegal);
+                    if (end.Winner is null) ties++;
+                    moons += end.History.Count(h => h.Shooter is not null);
+                }
+        Assert.True(ties > 0, "no game was tied, so the tie sentences were not compared");
+        Assert.True(moons > 0, "nobody shot the moon, so its sentence was not compared");
     }
 
-    [Theory]
-    [MemberData(nameof(Tables))]
-    public void Whole_games_match_the_old_engine_word_for_word(int seed, int viewer)
+    private static HeartsState PlayBoth(int seed, int viewer, int target, bool anyLegal)
     {
-        HeartsConfig Config() => new() { Names = ["Ann", "Bo", "Cy", "Di"], PointsToWin = seed % 2 == 0 ? 50 : 100 };
+        HeartsConfig Config() => new() { Names = ["Ann", "Bo", "Cy", "Di"], PointsToWin = target };
         var old = HeartsGame.CreateGame(Config());
         var oldRng = new RandomSource((ulong)seed);
         var shared = new SharedHeartsEngine(viewer, new SameDeal((ulong)seed).Next);
@@ -68,7 +79,7 @@ public class SharedHeartsTests
             for (; heard < oldEvents.Count; heard++)
             {
                 Assert.Equal(oldEvents[heard].Text, now.Log.Events[heard].Text);
-                Assert.Equal(oldEvents[heard].Kind, now.Log.Events[heard].Kind);
+                Assert.Equal(oldEvents[heard].Audience, now.Log.Events[heard].Audience);
                 Assert.Equal(AnnouncementCategories.ForEvent(oldEvents[heard], viewer), AnnouncementCategories.ForEvent(now.Log.Events[heard], viewer));
             }
             Assert.Equal(heard, now.Log.Events.Count);
@@ -107,26 +118,34 @@ public class SharedHeartsTests
             }
             var choice = HeartsAI.Decide(old, seat, rng)!;
             Assert.Equal(Snapshot.Json(choice), Snapshot.Json(shared.Decide(now, seat, rng)!));
-            // Moves that must be refused, in the same words.
+            // Moves that must be refused, in the same words. (One is left out because the reasons
+            // differ: a pass with both a repeated card and one not held. The screen can't send it.)
             if (dice.Next(4) == 0)
             {
                 Both((seat + 1) % 4, new HeartsAction.Play(old.Players[seat].Hand[0]));
                 Both(seat, new HeartsAction.Pass(old.Players[seat].Hand.Take(2).ToList()));
                 Both(seat, new HeartsAction.NextHand());
+                Both(seat, new HeartsAction.Pass([old.Players[seat].Hand[0], old.Players[seat].Hand[0], old.Players[seat].Hand[^1]]));
                 var bad = old.Players[seat].Hand.Where(c => HeartsGame.WhyNot(old, seat, c) is not null).ToList();
                 if (bad.Count > 0) Both(seat, new HeartsAction.Play(bad[dice.Next(bad.Count)]));
             }
-            // Half the games are the computer's choices; half are any legal card, which reaches
-            // hands the computer never would.
-            if (seed % 3 == 0 && old.Phase == HeartsPhase.Play)
+            // Any legal move reaches hands the computer never would, and cards passed in any order.
+            if (anyLegal && old.Phase == HeartsPhase.Play)
             {
                 var legal = HeartsGame.LegalPlays(old, seat);
                 choice = new HeartsAction.Play(legal[dice.Next(legal.Count)]);
+            }
+            else if (anyLegal)
+            {
+                var cards = old.Players[seat].Hand.ToArray();
+                dice.Shuffle(cards);
+                choice = new HeartsAction.Pass(cards.Take(3).ToList());
             }
             Both(seat, choice);
         }
         Compare();
         Assert.Equal(HeartsPhase.GameOver, now.Phase);
+        return now;
     }
 
     private static string Drawn(HeartsState s) => JsonSerializer.Serialize(new
@@ -143,6 +162,52 @@ public class SharedHeartsTests
         var first = engine.CreateTable(new HeartsConfig());
         engine.CreateTable(new HeartsConfig());
         Assert.Throws<InvalidOperationException>(() => engine.Apply(first, 0, new HeartsAction.Start(), new RandomSource()));
+    }
+
+    [Fact]
+    public void The_config_says_who_sits_where()
+    {
+        var state = new SharedHeartsEngine(0).CreateTable(new HeartsConfig { Occupants = [Occupant.Bot, Occupant.Human] });
+        Assert.Equal([Occupant.Bot, Occupant.Human, Occupant.Bot, Occupant.Bot], state.Players.Select(p => p.Occupant));
+    }
+
+    [Fact]
+    public void The_warm_up_runs() => SharedHeartsEngine.WarmUp();
+
+    /// <summary>Scoring a trick fails inside the rules, or the answer after a move can't be read.</summary>
+    [Theory]
+    [InlineData("SH.Cards.beats = function () { throw new Error('broken on purpose'); };")]
+    [InlineData("SH.View.forSeat = function () { throw new Error('broken on purpose'); };")]
+    public void A_fault_stops_the_table_and_a_new_game_recovers(string sabotage)
+    {
+        var settings = Table.Settings(GameKind.Hearts);
+        var speaker = new RecordingSpeaker();
+        var engine = new SharedHeartsEngine(0);
+        var s = new HeartsSession(settings, new Announcer(settings.Announcements, speaker), engine, new RandomSource(5));
+        s.Start();
+        engine.Table.Engine.Execute(sabotage);
+        foreach (var c in s.Hand.Take(3).ToList()) s.Activate(c);
+        s.Primary.Action();
+        for (var i = 0; i < 4 && !s.IsBroken; i++) s.Activate(s.Hand.First(h => h.Playable));
+
+        Assert.True(s.IsBroken);
+        Assert.Equal(GameSession.BrokenText, s.Status);
+        Assert.Equal(SpokenText.Plain(GameSession.BrokenText), speaker.Spoken[^1].Text);
+        Assert.Single(speaker.Spoken, x => x.Text.Contains("fault", StringComparison.Ordinal));
+        Assert.Contains(s.Log, l => l.StartsWith("Fault", StringComparison.Ordinal));
+        Assert.Equal("Start a new game", s.Primary.Title);
+        Assert.True(s.Primary.Enabled);
+        Assert.False(s.InProgress);
+        // Everything the screen draws and every key still answers.
+        _ = (s.Hand, s.Seats, s.TableLines, s.TableNote, s.Scores, s.History, s.Secondary);
+        Assert.All(s.Reviews, r => Assert.Equal(GameSession.BrokenText, r.Text()));
+        s.Activate(s.Hand[0]);
+        Assert.False(s.ReceiveRemote(1, new HeartsAction.NextHand()).IsOk);
+
+        s.Advance();
+        Assert.False(s.IsBroken);
+        Assert.Equal(HeartsPhase.Passing, s.State.Phase);
+        Assert.Equal("Choose three cards to pass to the left.", s.Status);
     }
 
     [Fact]

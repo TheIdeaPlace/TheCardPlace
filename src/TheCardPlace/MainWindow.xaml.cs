@@ -36,6 +36,7 @@ public partial class MainWindow : Window
             if (_game is not null && !ConfirmLeave("Close The Card Place?")) e.Cancel = true;
         };
         Closed += (_, _) => _game?.Session.Dispose();
+        ContentRendered += (_, _) => _ = GameFactory.WarmUp();
         ShowHub();
     }
 

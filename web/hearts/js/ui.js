@@ -413,7 +413,7 @@
     if (state.phase === 'play' && state.turn === mySeat) {
       if (state.tricksPlayed === 0 && !state.trick.length) return 'The two of clubs leads.';
       if (!state.trick.length && !state.heartsBroken) return 'Hearts have not been broken.';
-      if (state.trick.length) return C.SUIT_NAME[state.trick[0].card.s] + ' was led.';
+      if (state.trick.length) return C.SUIT_NAME[state.trick[0].card.s] + ' were led.';
     }
     return '';
   }

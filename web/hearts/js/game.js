@@ -460,7 +460,9 @@
       var winners = state.players.filter(function (p) { return p.score === low; });
       state.winner = winners.length === 1 ? winners[0].index : -1;
       state.phase = 'gameOver';
-      ev(state, 'game', listOf(state.players.filter(function (p) {
+      /* 'hand' and not 'game': the web page interrupts for a 'game' line, and two
+       * in a row would cut this one off. */
+      ev(state, 'hand', listOf(state.players.filter(function (p) {
         return p.score >= target;
       }).map(function (p) { return p.name; })) + ' reached ' + target + ', so the game is over.');
       ev(state, 'game', winners.length === 1

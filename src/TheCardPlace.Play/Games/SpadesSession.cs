@@ -31,9 +31,9 @@ public sealed class SpadesSession : GameSession<SpadesState, SpadesAction>
     protected override string SeatName(int seat) => Name(seat);
     private static string Num(int n) => n.ToString(CultureInfo.InvariantCulture);
 
-    public override string Status => SpadesReview.Status(State, Me);
+    protected override string StatusText => SpadesReview.Status(State, Me);
     public override int HandCapacity => SpadesGame.HandSize;
-    public override bool InProgress => State.Phase is not (SpadesPhase.GameOver or SpadesPhase.Idle);
+    protected override bool UnderWay => State.Phase is not (SpadesPhase.GameOver or SpadesPhase.Idle);
 
     /// <summary>The bids the box offers: everything legal except nil.</summary>
     private List<int> BidRange
@@ -128,7 +128,7 @@ public sealed class SpadesSession : GameSession<SpadesState, SpadesAction>
             .. Enumerable.Range(0, SpadesGame.Teams).Select(t => $"{SpadesGame.Signed(h.Delta[t])}, score {Num(h.Scores[t])}, {Prose.Count(h.Bags[t], "bag")}"),
         ]).ToList(), NamedFrom: 2);
 
-    public override GameControl Primary => State.Phase switch
+    protected override GameControl PrimaryControl => State.Phase switch
     {
         SpadesPhase.Idle => Idle("Dealing"),
         SpadesPhase.Bidding when !IsMyTurn => Waiting(Name(State.Turn)),
@@ -147,7 +147,7 @@ public sealed class SpadesSession : GameSession<SpadesState, SpadesAction>
         }
     }
 
-    public override IReadOnlyList<GameControl> Secondary
+    protected override IReadOnlyList<GameControl> SecondaryControls
     {
         get
         {
@@ -165,7 +165,7 @@ public sealed class SpadesSession : GameSession<SpadesState, SpadesAction>
         }
     }
 
-    public override IReadOnlyList<ReviewItem> Reviews =>
+    protected override IReadOnlyList<ReviewItem> ReviewItems =>
     [
         new("Hand", 'h', () => SpadesReview.Hand(State, Me)),
         new("Trick", 't', () => SpadesReview.Trick(State)),
@@ -178,7 +178,7 @@ public sealed class SpadesSession : GameSession<SpadesState, SpadesAction>
         new("Status", null, () => Status),
     ];
 
-    public override void Activate(HandCard item)
+    protected override void Choose(HandCard item)
     {
         switch (State.Phase)
         {

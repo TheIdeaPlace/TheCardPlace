@@ -16,6 +16,16 @@ public static class GameFactory
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "not a game"),
     };
 
+    /// <summary>
+    /// Gets the shared rules ready in the background, so the first table opens at once. A failure
+    /// here is left for the table to report.
+    /// </summary>
+    public static Task WarmUp() => Task.Run(() =>
+    {
+        try { Shared.SharedHeartsEngine.WarmUp(); }
+        catch (Exception ex) { System.Diagnostics.Trace.WriteLine("Warm-up failed: " + ex.Message); }
+    });
+
     public static IReadOnlyList<(string Heading, string Body)> Rules(GameKind kind) => kind switch
     {
         GameKind.Hearts => Hearts.HeartsHelp.Rules,

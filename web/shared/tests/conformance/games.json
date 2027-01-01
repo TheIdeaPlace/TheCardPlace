@@ -1,7 +1,7 @@
 [
-  {"game":"hearts","seats":4,"hands":30,"seed":1000,"config":{"pointsToWin":50,"difficulty":"easy"},"expect":{"moves":338,"hands":6,"refusals":503,"over":true,"fingerprint":-1612421572}},
-  {"game":"hearts","seats":4,"hands":30,"seed":1001,"config":{"pointsToWin":50,"difficulty":"normal"},"expect":{"moves":171,"hands":3,"refusals":245,"over":true,"fingerprint":1186397571}},
-  {"game":"hearts","seats":4,"hands":30,"seed":1002,"config":{"pointsToWin":50,"difficulty":"hard"},"expect":{"moves":224,"hands":4,"refusals":315,"over":true,"fingerprint":1636308519}},
+  {"game":"hearts","seats":4,"hands":30,"seed":1000,"config":{"pointsToWin":50,"difficulty":"easy"},"expect":{"moves":338,"hands":6,"refusals":503,"over":true,"fingerprint":-176545875}},
+  {"game":"hearts","seats":4,"hands":30,"seed":1001,"config":{"pointsToWin":50,"difficulty":"normal"},"expect":{"moves":171,"hands":3,"refusals":245,"over":true,"fingerprint":-501272486}},
+  {"game":"hearts","seats":4,"hands":30,"seed":1002,"config":{"pointsToWin":50,"difficulty":"hard"},"expect":{"moves":224,"hands":4,"refusals":315,"over":true,"fingerprint":1311278768}},
   {"game":"spades","seats":4,"hands":30,"seed":1003,"config":{"pointsToWin":250,"difficulty":"easy"},"expect":{"moves":285,"hands":5,"refusals":410,"over":true,"fingerprint":539879603}},
   {"game":"spades","seats":4,"hands":30,"seed":1004,"config":{"pointsToWin":250,"difficulty":"normal"},"expect":{"moves":228,"hands":4,"refusals":343,"over":true,"fingerprint":82351508}},
   {"game":"spades","seats":4,"hands":30,"seed":1005,"config":{"pointsToWin":250,"difficulty":"hard"},"expect":{"moves":228,"hands":4,"refusals":334,"over":true,"fingerprint":232845887}},
