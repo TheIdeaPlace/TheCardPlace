@@ -1,0 +1,77 @@
+using System.Reflection;
+using System.Security.Cryptography;
+using Jint;
+using Jint.Native;
+using Jint.Native.Object;
+
+namespace TheCardPlace.Rules;
+
+/// <summary>
+/// One table of one game, run by the shared JavaScript rules (web/&lt;game&gt;/js). Everything in
+/// and out is JSON, exactly what web/shared/js/host.js describes. Not thread safe: use one
+/// instance from one thread at a time. A computer move can take a moment in Cribbage, so call
+/// <see cref="BotMove"/> away from the UI thread.
+/// </summary>
+public sealed class SharedRules
+{
+    private static readonly string[] Scripts = ["cards.js", "game.js", "ai.js", "view.js"];
+
+    private readonly Engine _engine = new();
+    private readonly ObjectInstance _host;
+
+    /// <param name="game">The game's folder under web/, such as "hearts".</param>
+    /// <param name="seed">A fixed seed for tests and demos; leave out for play.</param>
+    public SharedRules(string game, int? seed = null)
+    {
+        foreach (var script in Scripts) Run($"{game}/{script}");
+        Run("shared/host.js");
+        _host = _engine.Evaluate("SH.Host").AsObject();
+        if (seed is { } s) Call("useSeed", s);
+        else Call("useRandom", JsValue.FromObject(_engine, new Func<double>(NextRandom)));
+    }
+
+    /// <summary>Makes the table, without dealing. Occupants are "human", "bot" or "away", one per seat.</summary>
+    public void Create(string configJson, string? occupantsJson = null) =>
+        Call("create", configJson, occupantsJson is null ? JsValue.Null : occupantsJson);
+
+    public string Save() => Call("save").AsString();
+    public void Load(string json) => Call("load", json);
+
+    /// <summary>The seat that must act, or -1 for nobody.</summary>
+    public int SeatToAct => (int)Call("seatToAct").AsNumber();
+    public bool CanDeal => Call("canDeal").AsBoolean();
+
+    /// <summary>The engine's answer: {"ok":true}, or {"ok":false,"reason":"…"} with nothing changed.</summary>
+    public string Apply(int seat, string actionJson) => Call("apply", seat, actionJson).AsString();
+
+    /// <summary>Plays one computer move and returns the seat that moved.</summary>
+    public int BotMove() => (int)Call("botMove").AsNumber();
+
+    /// <summary>What one seat may see.</summary>
+    public string View(int seat) => Call("view", seat).AsString();
+
+    /// <summary>{"events":[…],"next":n}: what one seat may hear after <paramref name="since"/> (-1 for everything).</summary>
+    public string Events(int seat, int since) => Call("events", seat, since).AsString();
+
+    /// <summary>For the conformance tests, which run a script of their own beside the rules.</summary>
+    internal Engine Engine => _engine;
+
+    private JsValue Call(string name, params JsValue[] arguments) =>
+        _engine.Invoke(_host.Get(name), _host, arguments);
+
+    private void Run(string resource)
+    {
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource)
+            ?? throw new ArgumentException($"There are no shared rules called {resource}.");
+        using var reader = new StreamReader(stream);
+        _engine.Execute(reader.ReadToEnd(), resource);
+    }
+
+    /// <summary>53 random bits, from 0 up to but not including 1, as Math.random gives.</summary>
+    private static double NextRandom()
+    {
+        Span<byte> bytes = stackalloc byte[8];
+        RandomNumberGenerator.Fill(bytes);
+        return (BitConverter.ToUInt64(bytes) >> 11) * (1.0 / (1UL << 53));
+    }
+}

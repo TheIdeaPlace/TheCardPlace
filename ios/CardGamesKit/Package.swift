@@ -9,11 +9,15 @@ let engines = ["Hearts", "Euchre", "Spades", "Cribbage", "Sheephead"]
 let package = Package(
     name: "CardGamesKit",
     platforms: [.iOS(.v17), .macOS(.v14)],
-    products: [.library(name: "CardCore", targets: ["CardCore"])]
+    products: [.library(name: "CardCore", targets: ["CardCore"]),
+               .library(name: "SharedRules", targets: ["SharedRules"])]
         + engines.map { .library(name: "\($0)Engine", targets: ["\($0)Engine"]) },
     targets: [
         .target(name: "CardCore"),
         .testTarget(name: "CardCoreTests", dependencies: ["CardCore"]),
+        // The same JavaScript rules the web and Windows run, in JavaScriptCore.
+        .target(name: "SharedRules"),
+        .testTarget(name: "SharedRulesTests", dependencies: ["SharedRules"]),
     ]
     + engines.map { .target(name: "\($0)Engine", dependencies: ["CardCore"]) }
     + engines.map { .testTarget(name: "\($0)EngineTests", dependencies: [.target(name: "\($0)Engine")]) },
