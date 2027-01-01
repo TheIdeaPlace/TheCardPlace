@@ -2,7 +2,7 @@
 # Take the App Store screenshots of The Card Place, on the two display sizes
 # App Store Connect requires for an app that runs on iPhone and iPad.
 #
-#   cd thecardplace/ios
+#   cd ios
 #   scripts/take-screenshots.sh            # both devices
 #   scripts/take-screenshots.sh iphone     # one of them
 #   REUSE=1 scripts/take-screenshots.sh    # pick again from the last run's results

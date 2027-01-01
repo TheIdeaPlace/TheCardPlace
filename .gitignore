@@ -3,3 +3,14 @@ obj/
 TestResults/
 artifacts/
 *.user
+
+# Apple
+.DS_Store
+*.xcuserstate
+**/xcuserdata/
+
+# Web
+node_modules/
+
+# Claude Code session data
+.claude/

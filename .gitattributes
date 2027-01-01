@@ -1,0 +1,5 @@
+# Line endings are normalized to LF in the repository.
+* text=auto
+
+# A CRLF shebang line makes a shell script unrunnable.
+*.sh text eol=lf

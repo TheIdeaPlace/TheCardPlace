@@ -3,7 +3,7 @@
 One command builds, uploads and wires a build into TestFlight.
 
 ```bash
-cd thecardplace/ios
+cd ios
 scripts/release-testflight.sh --notes scripts/RELEASE_NOTES.txt
 ```
 
@@ -146,5 +146,5 @@ listing. The listing is in the repository, like the test information:
    scripts/wire-appstore.py --apply --publish-accessibility
    ```
 
-The privacy policy is `thecardplace/privacy.html` on the Card Place site; the
+The privacy policy is `web/privacy.html` on the Card Place site; the
 listing's privacy URL points at it, so it has to be live before submission.

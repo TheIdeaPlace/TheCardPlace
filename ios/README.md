@@ -1,6 +1,6 @@
 # The Card Place for iOS
 
-Native SwiftUI versions of the five browser card games under `thecardplace/`,
+Native SwiftUI versions of the five browser card games under `web/`,
 played against the computer, entirely offline. A hub opens the app; pick a
 game, set your name, deal.
 
@@ -13,7 +13,7 @@ into a Swift package, and the screens are SwiftUI on top of that.
 Requires Xcode 26 and [xcodegen](https://github.com/yonaskolb/XcodeGen).
 
 ```bash
-cd thecardplace/ios
+cd ios
 xcodegen generate
 open TheCardPlace.xcodeproj
 ```
@@ -65,7 +65,7 @@ TheCardPlaceUITests/        plays each game from the accessibility labels alone
 The engines test on a Mac without a simulator:
 
 ```bash
-cd thecardplace/ios/CardGamesKit && swift test
+cd ios/CardGamesKit && swift test
 ```
 
 Each engine carries the same five suites its browser original has: a **rules
@@ -82,7 +82,7 @@ labels on the controls, never by coordinates — and play a whole hand of each
 game:
 
 ```bash
-cd thecardplace/ios
+cd ios
 xcodebuild -project TheCardPlace.xcodeproj -scheme TheCardPlace \
   -destination 'platform=iOS Simulator,name=iPhone 17' test
 ```

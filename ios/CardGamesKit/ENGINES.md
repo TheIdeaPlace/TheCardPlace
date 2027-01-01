@@ -4,7 +4,7 @@ Five games, one shape. The app drives every engine through the same handful of
 functions, so a player who learns the pace control, the log, or the review
 buttons in one game does not learn them again in the next. This file is that
 shape written down. It is the Swift twin of the browser games' `game.js` /
-`ai.js` / `view.js` contract under `thecardplace/<game>/js/`, and each engine is
+`ai.js` / `view.js` contract under `web/<game>/js/`, and each engine is
 a **faithful port** of its browser original — same rules, same AI heuristics,
 same difficulty levels, same wording in the events wherever the sentence makes
 sense on a phone. The words matter: a screen reader user plays entirely by what
@@ -21,7 +21,7 @@ Tests/<Game>EngineTests/     XCTest; runs with `swift test --filter <Game>Engine
 
 An engine target imports `CardCore` and **nothing else** — no Foundation types
 beyond what `String`/`Array` need, no SwiftUI, no UIKit, no Combine. It must
-build and test on macOS with `swift test` from `thecardplace/ios/CardGamesKit`.
+build and test on macOS with `swift test` from `ios/CardGamesKit`.
 
 ## Every engine exposes these
 

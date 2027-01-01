@@ -1,6 +1,6 @@
 # The Card Place for iOS. Generate the Xcode project with:
 #
-#     cd thecardplace/ios && xcodegen generate
+#     cd ios && xcodegen generate
 #
 # The rules of the games live in the CardGamesKit package next to this file;
 # the app is SwiftUI on top of it. Nothing here talks to a network.

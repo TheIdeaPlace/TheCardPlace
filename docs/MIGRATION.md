@@ -1,0 +1,44 @@
+# Moving The Card Place into one repository
+
+The rule for the whole move: nothing that works today stops working. Each old part stays live until
+its replacement has been proven, and every switch can be undone.
+
+## Who deploys what today
+
+| Part | Source of the live version | How it goes out |
+| --- | --- | --- |
+| Website, `theideaplace.github.io/TheWorkBench/thecardplace/` | TheWorkBench, `thecardplace/` | TheWorkBench `publish-guide.yml`, on a push to main |
+| Five online rooms (`hearts-room`, `euchre-room`, `spades-room`, `cribbage-room`, `sheephead-room` on Cloudflare) | TheWorkBench, `thecardplace/` | TheWorkBench `deploy-*-room.yml`, on a push to main |
+| iPhone and iPad app, 1.0 build 6 | TheWorkBench when it was built; the same files are in `ios/` here | By hand on a Mac, `ios/scripts/release-testflight.sh` |
+| Windows app, 1.0.0 | This repository | A `v*` tag, `release.yml` |
+
+## What moved
+
+`web/` is TheWorkBench's `thecardplace/`, and `ios/` is `thecardplace/ios/`, both with their
+history. Issue and pull request numbers in those commit messages name TheWorkBench. The Windows
+history, releases and `v1.0.0` tag are unchanged.
+
+## Until the switch-over
+
+- The `deploy-*-room.yml` workflows here are locked: they don't run on a push, and the deploy job
+  needs the `ROOM_DEPLOYS` repository variable. Only one repository may deploy a room.
+- Links a player sees (bug reports, the privacy page, the App Store listing) still name the live
+  addresses on TheWorkBench.
+- An urgent fix to the live web games goes to TheWorkBench first, since that is what deploys, and
+  then here.
+- `v*` tags are Windows releases only. iOS versions are in `ios/project.yml`.
+
+## The switch-over
+
+1. Publish the site from here to `theideaplace.github.io/TheCardPlace/`. It is the same origin, so
+   saved settings carry over and the rooms accept it.
+2. Check every page there, and a real online table in each of the five games.
+3. Turn off the room deploys in TheWorkBench, then turn them on here.
+4. Replace TheWorkBench's pages with ones that forward to the new addresses, keeping the query and
+   fragment. Update `404.html` there, and the older forwarder in `kellylford/kellylford.github.io`.
+5. Change the in-game links and the store listing addresses.
+6. Remove the source from TheWorkBench.
+
+To go back: publish TheWorkBench's site again from the commit before step 4, and swap the room
+deploys back. The rooms keep their names, addresses and stored tables throughout, so no table is
+lost either way.

@@ -19,15 +19,9 @@ const path = require('path');
 const vm = require('vm');
 
 const root = path.join(__dirname, '..', '..');
-/* The workflows live at the top of the REPOSITORY, which is no longer the
- * directory the games live in — they are all under thecardplace/ now.
- *
- * Both of these are derived from `root` rather than written down, and that is
- * the point: this file asserts what the path filters say, so a hardcoded
- * 'thecardplace/' here would have to be found and edited by hand the next time
- * the games move. The whole reason they were gathered into one directory is
- * that they are going somewhere else eventually. Derived, the check moves with
- * them and keeps failing for the right reason. */
+/* The workflows live at the top of the REPOSITORY, and the games live in web/.
+ * Both of these are derived from `root` rather than written down, so the check
+ * moves with the games and keeps failing for the right reason. */
 const repoRoot = path.join(root, '..');
 const gamesDir = path.basename(root);
 const GAMES = ['euchre', 'cribbage-multiplayer', 'sheephead-multiplayer', 'hearts', 'spades'];
@@ -199,30 +193,24 @@ for (const g of GAMES) {
     "found " + deploys.length + " deploy workflows for " + GAMES.length + " games");
   const sharedJsGlob = "- '" + gamesDir + "/shared/js/**'";
   for (const f of deploys) {
-    const y = fs.readFileSync(path.join(dir, f), 'utf8');
-    check(listed(y, sharedJsGlob),
-      f + ' does not list ' + JSON.stringify(sharedJsGlob.slice(3, -1)) + ' in its ' +
-      'paths. room.js lives there now, so a fix to the Durable Object would merge ' +
-      'green and never deploy.');
+    const y = fs.readFileSync(path.join(dir, f), 'utf8').replace(/\r/g, '');
+    /* TheIdeaPlace/TheWorkBench deploys the live rooms until the switch-over.
+     * Two repositories deploying one Worker would overwrite each other, so
+     * until then a deploy here is LOCKED: no push trigger, and a repository
+     * variable that has to be on. Either state is fine; half of each is not. */
+    const onPush = /^  push:/m.test(y);
+    if (onPush) {
+      check(listed(y, sharedJsGlob),
+        f + ' does not list ' + JSON.stringify(sharedJsGlob.slice(3, -1)) + ' in its ' +
+        'paths. room.js lives there, so a fix to the Durable Object would merge ' +
+        'green and never deploy.');
+    } else {
+      check(y.includes("if: vars.ROOM_DEPLOYS == 'on' && github.ref == 'refs/heads/main'"),
+        f + ' has no push trigger, so it should be locked with ROOM_DEPLOYS, and is not.');
+      check(listed(y, '#     ' + sharedJsGlob),
+        f + ' is locked, and the trigger it says to restore has lost ' + sharedJsGlob);
+    }
   }
-
-  /* The site publish had the same shape of hole: euchre/ and
-   * cribbage-multiplayer/ were both missing from a per-game list, so those two
-   * games could be changed, merged and tested green without any of it reaching a
-   * single player. It went unnoticed only because they were always merged
-   * alongside a directory that was listed.
-   *
-   * That list is gone. The games are one directory, so the filter is one line,
-   * and the hole it could hide in closed with it — a sixth game publishes
-   * without anybody remembering to come back here. What is checked now is the
-   * one line, which is why this is a single assertion rather than a loop: if it
-   * ever goes back to naming games individually, this fails and says so. */
-  const pub = fs.readFileSync(path.join(dir, 'publish-guide.yml'), 'utf8');
-  const gamesGlob = "- '" + gamesDir + "/**'";
-  check(listed(pub, gamesGlob),
-    'publish-guide.yml does not list ' + JSON.stringify(gamesDir + '/**') + ', so ' +
-    'nothing under it — no game, not the landing page, not the shared transport — ' +
-    'reaches the live site when it changes.');
 }
 
 /* ---------------- a bug report says where it came from --------------------
@@ -254,8 +242,8 @@ for (const g of GAMES) {
       'does not say which build it came from and nobody can tell without asking.');
 
     if (m) {
-      check(m[1].endsWith('/' + gamesDir + '/' + g + '/'),
-        g + ': GAME_URL is ' + m[1] + ', which does not end in ' + gamesDir + '/' +
+      check(m[1].endsWith('/' + g + '/'),
+        g + ': GAME_URL is ' + m[1] + ', which does not end in /' +
         g + '/. Copied from another game? A report that names the wrong one is ' +
         'worse than a report that names none.');
       check(m[1].indexOf('https://') === 0,
@@ -270,165 +258,8 @@ for (const g of GAMES) {
   }
 }
 
-/* ---------------- the old game addresses still arrive somewhere -----------
- *
- * Every game used to be published at the top of the site, so every game had an
- * address of its own: .../TheWorkBench/euchre/, .../sheephead/ and so on. Those
- * addresses are in the world — each game's "Report an Issue" button pasted its
- * own URL into the report — and after the move all of them answered 404.
- *
- * 404.html rewrites them, and it has two destinations per game rather than one:
- * a bare link goes to the build people play, a deeper link goes to the
- * directory of that exact name. That matters for the two games that have both a
- * single-player original and a multiplayer build. /sheephead/ should open the
- * game; /Cribbage/rules.html should open the file, which exists nowhere else.
- *
- * What the page cannot notice on its own is a directory renamed underneath it:
- * it would go on redirecting to a path that is not there, turning one 404 into
- * two and looking like it worked. So both destinations of every entry have to
- * still be a directory here, every game directory has to be an entry, and the
- * script has to actually produce the right URL — checked by running it.
- */
-{
-  const p = path.join(repoRoot, '404.html');
-  check(fs.existsSync(p),
-    'there is no 404.html at the repository root, so every pre-move game URL — ' +
-    'the ones already written into filed bug reports — answers with GitHub\'s ' +
-    'default 404 and nothing sends the player on to the game.');
-
-  if (fs.existsSync(p)) {
-    const html = fs.readFileSync(p, 'utf8');
-    const block = /MOVED\s*=\s*\{([\s\S]*?)\}\s*;/.exec(html);
-    check(!!block, '404.html no longer has a MOVED map this can check');
-
-    if (block) {
-      /* name -> [where a bare link goes, where a deep link goes] */
-      const moved = new Map();
-      const entry = /'([^']+)'\s*:\s*\[\s*'([^']+)'\s*,\s*'([^']+)'\s*\]/g;
-      for (const m of block[1].matchAll(entry)) moved.set(m[1], [m[2], m[3]]);
-
-      check(moved.size > 0, '404.html has an empty MOVED map — it redirects nothing');
-
-      for (const [from, [live, archive]] of moved) {
-        check(fs.existsSync(path.join(root, live)),
-          '404.html sends /' + from + '/ to ' + gamesDir + '/' + live +
-          '/, which is not there. An old link would land on a second 404, ' +
-          'which is worse than the first because it looks handled.');
-        check(fs.existsSync(path.join(root, archive)),
-          '404.html sends a deep link under /' + from + '/ to ' + gamesDir + '/' +
-          archive + '/, which is not there.');
-      }
-
-      /* Every directory here is an entry, which is deliberately stronger than
-       * "every directory that used to be published". Which ones had an old
-       * address is history and is not readable from the tree, so a list of
-       * them could quietly lose one — the same shape as the publish filter
-       * that was a line short and hid two games for weeks. A game added after
-       * the move never had a top-level address, so its entry simply never
-       * fires: an unused branch, in exchange for a map that cannot go short. */
-      for (const g of fs.readdirSync(root, { withFileTypes: true })) {
-        if (!g.isDirectory() || g.name === 'node_modules') continue;
-        /* The native app's source, not a web page. It arrived long after the
-         * move, so it never had an address at the top of the site, and a map
-         * entry would send /ios/ to a directory with nothing in it to open. */
-        if (g.name === 'ios') continue;
-        /* Only a README saying the Windows app moved to TheIdeaPlace/TheCardPlace
-         * (#227). Like ios, it was native source, never a page at the top of
-         * the site, so there is no old address for 404.html to send on. */
-        if (g.name === 'windows') continue;
-        check(moved.has(g.name),
-          gamesDir + '/' + g.name + ' is not in 404.html\'s MOVED map. If it was ' +
-          'ever published at the top of the site, that address is a 404 again ' +
-          'and nothing else here would mention it.');
-      }
-
-      /* A bare link has to reach a game somebody can play, not an archive.
-       * This is the whole reason the map has two columns, and it is checked
-       * against the landing page rather than against a list written twice:
-       * what The Card Place links IS what the game is. */
-      const landing = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-      const played = new Set([...landing.matchAll(/<a class="play" href="([^"/]+)\//g)]
-        .map(m => m[1]));
-      check(played.size > 0, 'no "Play" links found on the landing page to check against');
-
-      for (const [from, [live]] of moved) {
-        if (from === 'shared') continue;
-        check(played.has(live),
-          '404.html sends /' + from + '/ to ' + live + '/, which is not what The ' +
-          'Card Place links. A bare old link should open the build people play, ' +
-          'and for Cribbage and Sheephead that is the multiplayer one.');
-      }
-
-      /* And it has to actually redirect. That the names line up proves the map
-       * is current, not that the script does anything with it — a guard that
-       * returns too early passes every assertion above and sends nobody
-       * anywhere. So the script is run, against a fake site root: what it does
-       * must not depend on where the site is mounted, and using a base that is
-       * not this repository's name is what demonstrates that. */
-      const script = /<script>([\s\S]*?)<\/script>/.exec(html);
-      check(!!script, '404.html has no script, so nothing rewrites the old addresses');
-
-      if (script) {
-        const run = (pathname) => {
-          let went = null;
-          new vm.Script(script[1]).runInNewContext({
-            location: { pathname, search: '', hash: '', replace: (u) => { went = u; } }
-          });
-          return went;
-        };
-        const want = (pathname, expected, why) =>
-          check(run(pathname) === expected,
-            '404.html sent ' + pathname + ' to ' + JSON.stringify(run(pathname)) +
-            ', expected ' + JSON.stringify(expected) + ' — ' + why);
-
-        for (const [from, [live, archive]] of moved) {
-          want('/site/' + from + '/', '/site/' + gamesDir + '/' + live + '/',
-            'a bare link opens the game');
-          want('/site/' + from + '/index.html',
-            '/site/' + gamesDir + '/' + live + '/index.html',
-            'index.html is the bare link written out');
-          want('/site/' + from + '/deep/file.js',
-            '/site/' + gamesDir + '/' + archive + '/deep/file.js',
-            'a deep link keeps the rest of the path and goes where the file is');
-
-          /* The loop guard. A missing file INSIDE the games directory is a real
-           * 404; rewriting it would send the browser to the same address for
-           * ever. */
-          want('/site/' + gamesDir + '/' + archive + '/gone.js', null,
-            'a genuinely missing file must not be redirected at all');
-        }
-
-        want('/site/mlb/nope/', null, 'nothing to do with the games');
-        want('/site/', null, 'the site root');
-
-        /* Every object inherits these, so a map read as `MOVED[segment]` says
-         * yes to all six. That is exactly what the first draft did: /constructor/
-         * matched, the destination came back undefined, and the page sent the
-         * visitor to thecardplace/undefined/ — a second 404, with the back entry
-         * already spent by location.replace. Nothing above could see it, because
-         * every case above is built from the map's own keys. */
-        for (const inherited of ['constructor', 'toString', 'valueOf',
-          'hasOwnProperty', 'isPrototypeOf', '__proto__']) {
-          want('/site/' + inherited + '/', null,
-            'a segment that only exists on Object.prototype is not a game');
-        }
-      }
-
-      /* The rules page is the one deep link a person is likely to be holding,
-       * because the old Cribbage page linked it by name. It only survives
-       * because deep links go to the archive, so it is worth saying out loud:
-       * point them at the live build instead and this file disappears. */
-      check(fs.existsSync(path.join(root, 'Cribbage', 'rules.html')),
-        'Cribbage/rules.html is gone, and 404.html still sends /Cribbage/rules.html to it');
-    }
-  }
-
-  const pub404 = fs.readFileSync(path.join(repoRoot, '.github', 'workflows',
-    'publish-guide.yml'), 'utf8');
-  check(listed(pub404, "- '404.html'"),
-    "publish-guide.yml does not list '404.html' in its paths, so a change to " +
-    'the page that revives the old game URLs would merge and never publish.');
-}
+/* The old game addresses are all on TheWorkBench's site, so the 404.html that
+ * forwards them, and the checks on it, stay in that repository. */
 
 /* ---------------- the landing page counts its own games -------------------
  *

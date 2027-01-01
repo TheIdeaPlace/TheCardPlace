@@ -1,0 +1,70 @@
+name: iOS app tests
+
+# The five Swift engines, then the app itself on a simulator, played through the
+# labels VoiceOver reads. Nothing here signs or uploads anything: releases are
+# made on a Mac with ios/scripts/release-testflight.sh.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-tests.yml'
+  pull_request:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  engines:
+    name: Engines
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Engine tests
+        working-directory: ios/CardGamesKit
+        run: swift test
+
+  app:
+    name: App on a simulator
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v7
+      - name: Generate the project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Play a hand of each game
+        run: |
+          set -euo pipefail
+          ID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          for runtime, devices in sorted(json.load(sys.stdin)["devices"].items(), reverse=True):
+              if "iOS" in runtime:
+                  for d in devices:
+                      if d["name"].startswith("iPhone"):
+                          print(d["udid"]); sys.exit()
+          sys.exit("no iPhone simulator on this machine")')
+          xcodebuild -project TheCardPlace.xcodeproj -scheme TheCardPlace \
+            -destination "id=$ID" -resultBundlePath "$RUNNER_TEMP/app.xcresult" \
+            -skip-testing:TheCardPlaceUITests/ScreenshotUITests \
+            CODE_SIGNING_ALLOWED=NO test
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: ios-test-results
+          path: ${{ runner.temp }}/app.xcresult
+          retention-days: 7

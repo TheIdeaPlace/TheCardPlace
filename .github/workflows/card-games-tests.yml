@@ -1,4 +1,4 @@
-name: Card game tests
+name: Web game tests
 
 # Runs both card games' suites on GitHub's machines rather than on a
 # contributor's. That is not only tidiness: the browser-driven suites launch real
@@ -12,25 +12,25 @@ on:
   push:
     branches: [main]
     paths:
-      - 'thecardplace/sheephead/**'
-      - 'thecardplace/sheephead-multiplayer/**'
-      - 'thecardplace/euchre/**'
-      - 'thecardplace/Cribbage/**'
-      - 'thecardplace/cribbage-multiplayer/**'
-      - 'thecardplace/hearts/**'
-      - 'thecardplace/spades/**'
-      - 'thecardplace/shared/**'
+      - 'web/sheephead/**'
+      - 'web/sheephead-multiplayer/**'
+      - 'web/euchre/**'
+      - 'web/Cribbage/**'
+      - 'web/cribbage-multiplayer/**'
+      - 'web/hearts/**'
+      - 'web/spades/**'
+      - 'web/shared/**'
       - '.github/workflows/card-games-tests.yml'
   pull_request:
     paths:
-      - 'thecardplace/sheephead/**'
-      - 'thecardplace/sheephead-multiplayer/**'
-      - 'thecardplace/euchre/**'
-      - 'thecardplace/Cribbage/**'
-      - 'thecardplace/cribbage-multiplayer/**'
-      - 'thecardplace/hearts/**'
-      - 'thecardplace/spades/**'
-      - 'thecardplace/shared/**'
+      - 'web/sheephead/**'
+      - 'web/sheephead-multiplayer/**'
+      - 'web/euchre/**'
+      - 'web/Cribbage/**'
+      - 'web/cribbage-multiplayer/**'
+      - 'web/hearts/**'
+      - 'web/spades/**'
+      - 'web/shared/**'
       - '.github/workflows/card-games-tests.yml'
   workflow_dispatch:
 
@@ -58,13 +58,13 @@ jobs:
     timeout-minutes: 10
     # Every path below is relative to the games' own directory rather than the
     # repository root, exactly as the per-game jobs are. That is what let the
-    # move under thecardplace/ leave the run: lines in this job untouched —
+    # move under web/ leave the run: lines in this job untouched —
     # `node shared/tests/wiring.js` still says what it means, and the loop that
     # bundles the Workers still names them the way a person standing in that
     # directory would.
     defaults:
       run:
-        working-directory: thecardplace
+        working-directory: web
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -149,7 +149,7 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: thecardplace/hearts
+        working-directory: web/hearts
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -214,7 +214,7 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: thecardplace/spades
+        working-directory: web/spades
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -289,7 +289,7 @@ jobs:
     timeout-minutes: 25
     defaults:
       run:
-        working-directory: thecardplace/sheephead
+        working-directory: web/sheephead
     steps:
       - uses: actions/checkout@v7
 
@@ -365,7 +365,7 @@ jobs:
     timeout-minutes: 25
     defaults:
       run:
-        working-directory: thecardplace/sheephead-multiplayer
+        working-directory: web/sheephead-multiplayer
     steps:
       - uses: actions/checkout@v7
         with:
@@ -376,7 +376,7 @@ jobs:
       # is exactly when nobody is looking for it.
       - name: This branch must not change both the stable game and its fork
         working-directory: .
-        run: bash .github/scripts/fork-guard.sh thecardplace/sheephead/ thecardplace/sheephead-multiplayer/ ${{ github.event.repository.default_branch }}
+        run: bash .github/scripts/fork-guard.sh web/sheephead/ web/sheephead-multiplayer/ ${{ github.event.repository.default_branch }}
 
       - uses: actions/setup-node@v7
         with:
@@ -431,7 +431,7 @@ jobs:
     timeout-minutes: 25
     defaults:
       run:
-        working-directory: thecardplace/euchre
+        working-directory: web/euchre
     steps:
       - uses: actions/checkout@v7
 
@@ -509,7 +509,7 @@ jobs:
     timeout-minutes: 25
     defaults:
       run:
-        working-directory: thecardplace/cribbage-multiplayer
+        working-directory: web/cribbage-multiplayer
     steps:
       - uses: actions/checkout@v7
         with:
@@ -520,7 +520,7 @@ jobs:
       # exactly when nobody is looking for it.
       - name: This branch must not change both the stable game and its fork
         working-directory: .
-        run: bash .github/scripts/fork-guard.sh thecardplace/Cribbage/ thecardplace/cribbage-multiplayer/ ${{ github.event.repository.default_branch }}
+        run: bash .github/scripts/fork-guard.sh web/Cribbage/ web/cribbage-multiplayer/ ${{ github.event.repository.default_branch }}
 
       - uses: actions/setup-node@v7
         with:
@@ -575,7 +575,7 @@ jobs:
     timeout-minutes: 25
     defaults:
       run:
-        working-directory: thecardplace/Cribbage
+        working-directory: web/Cribbage
     steps:
       - uses: actions/checkout@v7
 

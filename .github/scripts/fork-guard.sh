@@ -31,7 +31,7 @@
 #     Fork-guard: both
 #
 # is allowed through. That is not a hole being left open; it is the one case the
-# rule as written cannot express. Moving every game into thecardplace/ changes a
+# rule as written cannot express. Moving every game into one directory changes a
 # stable game and its fork in the same breath and CANNOT be split, because a
 # half-moved tree has the shared transport in one place and a game pointing at
 # the other — main would be broken between the two pull requests, which is worse
