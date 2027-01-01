@@ -60,8 +60,11 @@ changed() { ! git diff --quiet FETCH_HEAD -- "$1"; }
 # lands one message, but the branch under review may have many, and the person
 # who wrote the trailer should not have to guess which one is read.
 overridden() {
+  # Not grep -q. It stops at the first match, git log then dies writing to a
+  # closed pipe, and pipefail reports that as "no trailer". It only happens on a
+  # branch with enough commits to fill the pipe, which is when it matters most.
   git log --format='%B' FETCH_HEAD..HEAD 2>/dev/null |
-    grep -qiE '^Fork-guard:[[:space:]]*both[[:space:]]*$'
+    grep -iE '^Fork-guard:[[:space:]]*both[[:space:]]*$' >/dev/null
 }
 
 if changed "$stable" && changed "$fork" && overridden; then
