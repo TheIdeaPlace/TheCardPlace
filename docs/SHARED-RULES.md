@@ -35,19 +35,41 @@ it real random numbers; a seed is for tests and demos.
 
 Each table has its own JavaScript engine, because every game uses the same global names.
 
+The host offers what a screen needs: each seat's view, what it has heard, what it may play and why
+a card is refused, computer moves, who is in each chair, settings, saving and loading. Its
+comments say what to do when something goes wrong.
+
 ## The proof
 
-`web/shared/tests/conformance/games.json` holds 27 seeded games across all five games, every
-difficulty, and 3 to 6 players in Sheephead. Node, Jint and JavaScriptCore each play them and must
-produce the same fingerprint, which covers every card, score, sentence and seat's view.
+`web/shared/tests/conformance/games.json` holds 39 seeded games. Node, Jint and JavaScriptCore each
+play them and must produce the same fingerprint. After every move it takes in who moved, what every
+seat heard, what every seat can see and what the next seat may play. It also tries thousands of
+moves that must be refused, and takes in the reasons.
 
-Measured on a desktop PC with Jint: most moves take a few milliseconds. The slowest was a Cribbage
-discard at about 250 ms the first time and 90 ms after, so computer moves run away from the UI
-thread.
+- Hearts, Spades, Euchre and Cribbage are played to the end of the game.
+- Sheephead has no end. It is played with 3 to 6 players, with leasters, redeals and doublers.
+- Euchre, Cribbage and Sheephead are played at every difficulty. The Hearts and Spades computer
+  players don't use the setting.
+
+It doesn't cover a person's own moves, or starting a second game at the same table.
+
+Speed on a desktop PC with Jint: most moves take a few milliseconds. The slowest is a Cribbage
+discard, up to about 450 ms in a fresh process and 90 ms after, so computer moves run away from the
+UI thread. iPhone speed is not measured yet. Apps there run JavaScriptCore without its just-in-time
+compiler, which a simulator may have, so it has to be timed on a real phone.
+
+## Before this was built
+
+JavaScript and C# were run on the same deals for all five games, and matched in rules, scoring and
+every computer decision. Swift was compared by reading. `docs/rules-comparison/` has each game's
+remaining differences, which are mostly wording, settings and bugs.
 
 ## Moving a game over
 
 1. Settle the differences listed for it in `docs/rules-comparison/`.
 2. Move its review sentences out of `ui.js` into a shared file, so the apps can use them.
 3. Put the app's screen on the shared rules, with its existing tests passing unchanged.
-4. Keep the old engine for one release, then remove it.
+4. Time the slowest computer move on a real phone.
+5. Ship the license notices for Jint (BSD-2-Clause) and its parser, Acornima (BSD-3-Clause), with
+   the Windows app.
+6. Keep the old engine for one release, then remove it.

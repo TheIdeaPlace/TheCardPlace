@@ -21,15 +21,15 @@ final class SharedRulesTests: XCTestCase {
         XCTAssertEqual(Set(games.compactMap { $0["game"] as? String }).count, 5)
 
         for var game in games {
-            let expected = try XCTUnwrap(game.removeValue(forKey: "expect") as? [String: Int])
+            let expected = try XCTUnwrap(game.removeValue(forKey: "expect") as? [String: Any])
             let name = try XCTUnwrap(game["game"] as? String)
             let rules = try SharedRules(game: name, scripts: web)
             rules.context.evaluateScript(play)
             let input = String(decoding: try JSONSerialization.data(withJSONObject: game), as: UTF8.self)
             let answer = rules.context.objectForKeyedSubscript("playConformanceGame").call(withArguments: [input])
             XCTAssertNil(rules.context.exception, "\(name): \(String(describing: rules.context.exception))")
-            let got = try object(try XCTUnwrap(answer?.toString())) as? [String: Int]
-            XCTAssertEqual(got, expected, "\(name), seed \(game["seed"] ?? "")")
+            let got = try object(try XCTUnwrap(answer?.toString()))
+            XCTAssertEqual(got as NSDictionary, expected as NSDictionary, "\(name), seed \(game["seed"] ?? "")")
         }
     }
 
@@ -58,5 +58,23 @@ final class SharedRulesTests: XCTestCase {
         XCTAssertThrowsError(try SharedRules(game: "snap", scripts: web)) {
             XCTAssertEqual($0 as? SharedRules.Problem, .missingScript("snap/js/cards.js"))
         }
+    }
+
+    func testALateTimerNeverPlaysAPersonsCard() throws {
+        let rules = try SharedRules(game: "hearts", scripts: web, seed: 5)
+        try rules.create(config: names)
+        _ = try rules.apply(seat: 0, action: start)
+        XCTAssertEqual(try rules.seatToAct(), 0)
+        XCTAssertThrowsError(try rules.botMove())
+        try rules.sit(seat: 0, occupant: "away")
+        XCTAssertEqual(try rules.botMove(), 0)
+    }
+
+    func testABadSaveIsRefusedAndTheTableCarriesOn() throws {
+        let rules = try SharedRules(game: "hearts", scripts: web, seed: 5)
+        try rules.create(config: names)
+        let before = try rules.save()
+        for bad in ["{}", "null", "not json"] { XCTAssertThrowsError(try rules.load(bad)) }
+        XCTAssertEqual(try rules.save(), before)
     }
 }

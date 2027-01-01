@@ -7,6 +7,8 @@ import JavaScriptCore
 ///
 /// Use one instance from one thread at a time.
 public final class SharedRules {
+    /// Once a game is under way, a thrown error may leave a move half made: drop the table and
+    /// load the last save.
     public enum Problem: Error, Equatable {
         case missingScript(String)
         case script(String)
@@ -43,32 +45,74 @@ public final class SharedRules {
     }
 
     /// Makes the table, without dealing. Occupants are "human", "bot" or "away", one per seat.
+    /// Ask for `events` from -1 afterwards.
     public func create(config: String, occupants: String? = nil) throws {
         try call("create", config, occupants ?? NSNull())
     }
 
-    public func save() throws -> String { try call("save").toString() }
-    public func load(_ json: String) throws { try call("load", json) }
+    public func save() throws -> String { try text("save") }
+
+    /// Brings a saved game back, and returns where to ask for `events` from.
+    @discardableResult
+    public func load(_ json: String) throws -> Int { try number("load", json) }
+
+    /// Changes who is in a chair: "human", "bot" or "away".
+    public func sit(seat: Int, occupant: String) throws { try call("sit", seat, occupant) }
+
+    /// Changes some settings. The engine decides when each takes effect.
+    public func configure(_ changes: String) throws { try call("configure", changes) }
 
     /// The seat that must act, or -1 for nobody.
-    public func seatToAct() throws -> Int { Int(try call("seatToAct").toInt32()) }
+    public func seatToAct() throws -> Int { try number("seatToAct") }
     public func canDeal() throws -> Bool { try call("canDeal").toBool() }
+    public func isOver() throws -> Bool { try call("isOver").toBool() }
 
     /// The engine's answer: `{"ok":true}`, or `{"ok":false,"reason":"…"}` with nothing changed.
-    public func apply(seat: Int, action: String) throws -> String { try call("apply", seat, action).toString() }
+    /// If it also has `"fatal":true`, the table is broken: drop it and load the last save.
+    public func apply(seat: Int, action: String) throws -> String { try text("apply", seat, action) }
 
-    /// Plays one computer move and returns the seat that moved.
+    /// Plays one computer move and returns the seat that moved, or -1 when nobody is on move.
+    /// Throws if the seat on move is a person's. It can take a moment in Cribbage, so call it
+    /// away from the main actor.
     @discardableResult
-    public func botMove() throws -> Int { Int(try call("botMove").toInt32()) }
+    public func botMove() throws -> Int { try number("botMove") }
 
-    /// What one seat may see.
-    public func view(seat: Int) throws -> String { try call("view", seat).toString() }
+    /// `{"cards":[…],"refusals":{"5H":"why not"},"bids":[…]}`: what a seat may do right now.
+    public func legal(seat: Int) throws -> String { try text("legal", seat) }
+
+    /// What one seat may see. Draw the screen from this, never from `save`.
+    public func view(seat: Int) throws -> String { try text("view", seat) }
 
     /// `{"events":[…],"next":n}`: what one seat may hear after `since` (-1 for everything).
-    public func events(seat: Int, since: Int) throws -> String { try call("events", seat, since).toString() }
+    /// A position belongs to one table; don't keep it for the next.
+    public func events(seat: Int, since: Int) throws -> String { try text("events", seat, since) }
+
+    /// Says something the whole table hears, such as that somebody left.
+    public func note(_ words: String) throws { try call("note", words) }
+
+    /// The written record of the last hand as JSON text, or "null" where the game has none.
+    public func transcript(seat: Int) throws -> String { try text("transcript", seat) }
+
+    // toInt32 and toString answer 0 and "undefined" for a missing value, which would read as
+    // seat 0 and as text. A wrong kind of answer has to be an error.
+    private func number(_ name: String, _ arguments: Any...) throws -> Int {
+        let value = try invoke(name, arguments)
+        guard value.isNumber else { throw Problem.script("\(name) answered \(value)") }
+        return Int(value.toInt32())
+    }
+
+    private func text(_ name: String, _ arguments: Any...) throws -> String {
+        let value = try invoke(name, arguments)
+        guard value.isString, let text = value.toString() else { throw Problem.script("\(name) answered \(value)") }
+        return text
+    }
 
     @discardableResult
     private func call(_ name: String, _ arguments: Any...) throws -> JSValue {
+        try invoke(name, arguments)
+    }
+
+    private func invoke(_ name: String, _ arguments: [Any]) throws -> JSValue {
         context.exception = nil
         let result = host.invokeMethod(name, withArguments: arguments)
         if let error = context.exception {

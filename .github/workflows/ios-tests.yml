@@ -37,7 +37,8 @@ jobs:
       - name: Engine tests
         working-directory: ios/CardGamesKit
         run: swift test
-      # The same recorded games in the JavaScript engine an iPhone really has.
+      # The same recorded games in the iOS simulator's JavaScriptCore. Same engine as
+      # a phone, though a phone runs it without the just-in-time compiler.
       - name: Shared rules on an iPhone simulator
         working-directory: ios/CardGamesKit
         run: |

@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using Jint;
 using Jint.Native;
 using Jint.Native.Object;
+using Jint.Runtime;
 
 namespace TheCardPlace.Rules;
 
@@ -30,34 +31,73 @@ public sealed class SharedRules
         else Call("useRandom", JsValue.FromObject(_engine, new Func<double>(NextRandom)));
     }
 
-    /// <summary>Makes the table, without dealing. Occupants are "human", "bot" or "away", one per seat.</summary>
+    /// <summary>
+    /// Makes the table, without dealing. Occupants are "human", "bot" or "away", one per seat.
+    /// Ask for <see cref="Events"/> from -1 afterwards.
+    /// </summary>
     public void Create(string configJson, string? occupantsJson = null) =>
         Call("create", configJson, occupantsJson is null ? JsValue.Null : occupantsJson);
 
     public string Save() => Call("save").AsString();
-    public void Load(string json) => Call("load", json);
+
+    /// <summary>Brings a saved game back, and returns where to ask for <see cref="Events"/> from.</summary>
+    public int Load(string json) => (int)Call("load", json).AsNumber();
+
+    /// <summary>Changes who is in a chair: "human", "bot" or "away".</summary>
+    public void Sit(int seat, string occupant) => Call("sit", seat, occupant);
+
+    /// <summary>Changes some settings. The engine decides when each takes effect.</summary>
+    public void Configure(string changesJson) => Call("configure", changesJson);
 
     /// <summary>The seat that must act, or -1 for nobody.</summary>
     public int SeatToAct => (int)Call("seatToAct").AsNumber();
     public bool CanDeal => Call("canDeal").AsBoolean();
+    public bool IsOver => Call("isOver").AsBoolean();
 
-    /// <summary>The engine's answer: {"ok":true}, or {"ok":false,"reason":"…"} with nothing changed.</summary>
+    /// <summary>
+    /// The engine's answer: {"ok":true}, or {"ok":false,"reason":"…"} with nothing changed. If it
+    /// also has "fatal":true, the table is broken: drop it and load the last save.
+    /// </summary>
     public string Apply(int seat, string actionJson) => Call("apply", seat, actionJson).AsString();
 
-    /// <summary>Plays one computer move and returns the seat that moved.</summary>
+    /// <summary>
+    /// Plays one computer move and returns the seat that moved, or -1 when nobody is on move.
+    /// Throws if the seat on move is a person's.
+    /// </summary>
     public int BotMove() => (int)Call("botMove").AsNumber();
 
-    /// <summary>What one seat may see.</summary>
+    /// <summary>{"cards":[…],"refusals":{"5H":"why not"},"bids":[…]}: what a seat may do right now.</summary>
+    public string Legal(int seat) => Call("legal", seat).AsString();
+
+    /// <summary>What one seat may see. Draw the screen from this, never from <see cref="Save"/>.</summary>
     public string View(int seat) => Call("view", seat).AsString();
 
-    /// <summary>{"events":[…],"next":n}: what one seat may hear after <paramref name="since"/> (-1 for everything).</summary>
+    /// <summary>
+    /// {"events":[…],"next":n}: what one seat may hear after <paramref name="since"/> (-1 for
+    /// everything). A position belongs to one table; don't keep it for the next.
+    /// </summary>
     public string Events(int seat, int since) => Call("events", seat, since).AsString();
+
+    /// <summary>Says something the whole table hears, such as that somebody left.</summary>
+    public void Note(string words) => Call("note", words);
+
+    /// <summary>The written record of the last hand as JSON text, or "null" where the game has none.</summary>
+    public string Transcript(int seat) => Call("transcript", seat).AsString();
 
     /// <summary>For the conformance tests, which run a script of their own beside the rules.</summary>
     internal Engine Engine => _engine;
 
-    private JsValue Call(string name, params JsValue[] arguments) =>
-        _engine.Invoke(_host.Get(name), _host, arguments);
+    private JsValue Call(string name, params JsValue[] arguments)
+    {
+        try
+        {
+            return _engine.Invoke(_host.Get(name), _host, arguments);
+        }
+        catch (JavaScriptException e)
+        {
+            throw new SharedRulesException(name, e.Message, e.JavaScriptStackTrace, e);
+        }
+    }
 
     private void Run(string resource)
     {
