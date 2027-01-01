@@ -23,10 +23,10 @@ anything links:
 - **Sheephead, the original** — `sheephead/` → https://theideaplace.github.io/TheWorkBench/thecardplace/sheephead/
 
 Every one of these moved once, too: they were published at the top of the site, without the
-`thecardplace/` in the middle. Those addresses still answer, because the repository's `404.html`
+`thecardplace/` in the middle. Those addresses still answer, because TheWorkBench's `404.html`
 rewrites them, and it sends a bare old link to the game rather than to the archive —
 `/sheephead/` opens Sheephead, while `/sheephead/js/ui.js` still opens the file of that name.
-`shared/tests/wiring.js` checks both, against what the landing page links.
+TheWorkBench's copy of `shared/tests/wiring.js` checks both, against what the landing page links.
 
 Sheephead Multiplayer is a fork of Sheephead and currently runs the same suites against a
 near-identical copy, which is deliberate: while the two are meant to behave the same, a divergence
