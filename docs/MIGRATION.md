@@ -31,12 +31,20 @@ history, releases and `v1.0.0` tag are unchanged.
 ## The switch-over
 
 1. Publish the site from here to `theideaplace.github.io/TheCardPlace/`. It is the same origin, so
-   saved settings carry over and the rooms accept it.
+   saved settings carry over and the rooms accept it. Bring back the check in
+   `web/shared/tests/wiring.js` that the publishing workflow covers every game. TheWorkBench's copy
+   has it. Without it, a game can merge with every test passing and never reach the site.
 2. Check every page there, and a real online table in each of the five games.
-3. Turn off the room deploys in TheWorkBench, then turn them on here.
+3. Turn off the room deploys in TheWorkBench, then turn them on here. This repository needs:
+   - the `CLOUDFLARE_API_TOKEN` secret
+   - the `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_SUBDOMAIN` variables. Without the subdomain, the
+     checks after a deploy are skipped and the run still passes.
+   - the `ROOM_DEPLOYS` variable set to `on`
+   - the commented-out `push` trigger restored in all five `deploy-*-room.yml` workflows
 4. Replace TheWorkBench's pages with ones that forward to the new addresses, keeping the query and
    fragment. Update `404.html` there, and the older forwarder in `kellylford/kellylford.github.io`.
-5. Change the in-game links and the store listing addresses.
+5. Change the in-game links, `LIVE` in `web/shared/tests/wiring.js`, and the store listing
+   addresses.
 6. Remove the source from TheWorkBench.
 
 To go back: publish TheWorkBench's site again from the commit before step 4, and swap the room

@@ -197,16 +197,17 @@ for (const g of GAMES) {
     /* TheIdeaPlace/TheWorkBench deploys the live rooms until the switch-over.
      * Two repositories deploying one Worker would overwrite each other, so
      * until then a deploy here is LOCKED: no push trigger, and a repository
-     * variable that has to be on. Either state is fine; half of each is not. */
+     * variable that has to be on. The condition stays after the switch-over, so
+     * that turning the variable off still stops every deploy. */
     const onPush = /^  push:/m.test(y);
+    check(y.includes("if: vars.ROOM_DEPLOYS == 'on' && github.ref == 'refs/heads/main'"),
+      f + ' has lost its ROOM_DEPLOYS condition, so nothing stops it deploying.');
     if (onPush) {
       check(listed(y, sharedJsGlob),
         f + ' does not list ' + JSON.stringify(sharedJsGlob.slice(3, -1)) + ' in its ' +
         'paths. room.js lives there, so a fix to the Durable Object would merge ' +
         'green and never deploy.');
     } else {
-      check(y.includes("if: vars.ROOM_DEPLOYS == 'on' && github.ref == 'refs/heads/main'"),
-        f + ' has no push trigger, so it should be locked with ROOM_DEPLOYS, and is not.');
       check(listed(y, '#     ' + sharedJsGlob),
         f + ' is locked, and the trigger it says to restore has lost ' + sharedJsGlob);
     }
@@ -233,6 +234,9 @@ for (const g of GAMES) {
  */
 {
   const url = /GAME_URL\s*=\s*'([^']+)'/;
+  /* Where the games are published. It changes at the switch-over, with the
+   * GAME_URL in each game (docs/MIGRATION.md). */
+  const LIVE = 'https://theideaplace.github.io/TheWorkBench/thecardplace/';
 
   for (const g of GAMES) {
     const src = fs.readFileSync(path.join(root, g, 'js', 'ui.js'), 'utf8');
@@ -242,12 +246,10 @@ for (const g of GAMES) {
       'does not say which build it came from and nobody can tell without asking.');
 
     if (m) {
-      check(m[1].endsWith('/' + g + '/'),
-        g + ': GAME_URL is ' + m[1] + ', which does not end in /' +
-        g + '/. Copied from another game? A report that names the wrong one is ' +
+      check(m[1] === LIVE + g + '/',
+        g + ': GAME_URL is ' + m[1] + ', not ' + LIVE + g +
+        '/. Copied from another game? A report that names the wrong one is ' +
         'worse than a report that names none.');
-      check(m[1].indexOf('https://') === 0,
-        g + ': GAME_URL ' + m[1] + ' is not an https URL');
     }
 
     check(/navigator\.userAgent/.test(src),
@@ -259,7 +261,11 @@ for (const g of GAMES) {
 }
 
 /* The old game addresses are all on TheWorkBench's site, so the 404.html that
- * forwards them, and the checks on it, stay in that repository. */
+ * forwards them, and the checks on it, stay in that repository.
+ *
+ * The check that the publishing workflow lists every game also stays there
+ * until this repository publishes the site. It has to come back here then
+ * (docs/MIGRATION.md, step 1). */
 
 /* ---------------- the landing page counts its own games -------------------
  *
