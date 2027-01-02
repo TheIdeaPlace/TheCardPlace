@@ -34,6 +34,13 @@ targets:
           copyFiles:
             destination: resources
             subpath: rules/hearts/js
+      - path: ../web/spades/js
+        name: spades rules
+        includes: [cards.js, game.js, ai.js, view.js, words.js]
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: rules/spades/js
       - path: ../web/shared/js
         name: shared rules
         includes: [host.js]
@@ -67,7 +74,7 @@ targets:
       - package: CardGamesKit
         product: HeartsEngine
       - package: CardGamesKit
-        product: SharedHearts
+        product: SharedTables
       - package: CardGamesKit
         product: EuchreEngine
       - package: CardGamesKit

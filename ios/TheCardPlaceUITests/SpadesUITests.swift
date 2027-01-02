@@ -34,6 +34,7 @@ final class SpadesUITests: XCTestCase {
         // Play: thirteen tricks. At Immediate pace the computers have already
         // moved by the time the status says it is our turn.
         var sawARefusalReason = false
+        var sawTheSuitLed = false
         var played = 0
         var waits = 0
         let dealButton = app.buttons["Deal the next hand"]
@@ -42,6 +43,11 @@ final class SpadesUITests: XCTestCase {
             guard app.status(startsWith: "Your turn") else {
                 waits += 1
                 continue
+            }
+            // The shared rules' words. The old Swift rules said "was led".
+            if app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@",
+                                                    "Status. Your turn", "s were led.")).firstMatch.exists {
+                sawTheSuitLed = true
             }
             let labels = app.handCards.allElementsBoundByIndex.map(\.label)
             if labels.contains(where: { $0.contains("cannot be played, you must follow") || $0.contains("spades have not been broken") }) {
@@ -64,6 +70,7 @@ final class SpadesUITests: XCTestCase {
 
         XCTAssert(dealButton.waitForExistence(timeout: 10), "the hand ends with a deal button")
         XCTAssert(sawARefusalReason, "at some point a card said why it could not be played")
+        XCTAssert(sawTheSuitLed, "the status line says which suit was led")
         XCTAssert(app.staticTexts["Hands played"].exists)
         XCTAssert(app.staticTexts["Last completed trick"].exists)
         app.attachScreenshot("spades-hand-over", to: self)

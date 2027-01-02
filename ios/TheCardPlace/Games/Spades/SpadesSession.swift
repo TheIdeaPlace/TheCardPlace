@@ -1,9 +1,10 @@
 import SwiftUI
 import CardCore
+import SharedTables
 import SpadesEngine
 
-/// One game of spades, from the person's chair. Owns the engine state, runs
-/// the computer players at the chosen pace, and turns every event into an
+/// One game of spades, from the person's chair, on the shared rules. Runs the
+/// computer players at the chosen pace, and turns every event into an
 /// announcement and a log line.
 ///
 /// The person sits at seat 0 with seat 2 as their partner, against seats 1
@@ -18,8 +19,11 @@ final class SpadesSession: GameSession {
     /// thing the person needs when it is their turn to bid.
     static let bidFocus = "bid"
 
+    /// What this seat may see of the table, brought up to date after every move.
     private(set) var state: SpadesState
-    private var rng = RandomSource()
+    private(set) var status = ""
+    /// The rules' own table. Nil once it has broken, until a new game.
+    private var table: SharedSpadesTable?
     let announcer = Announcer()
     let gate = PaceGate()
     private let settings: AppSettings
@@ -53,44 +57,59 @@ final class SpadesSession: GameSession {
     init(settings: AppSettings) {
         self.settings = settings
         state = SpadesGame.createGame(Self.config(from: settings))
-        apply(.start)
+        openTable()
         // Bidding starts to the dealer's left, and the dealer is drawn; the
         // first to bid is as likely as not a computer.
         runBots()
     }
 
+    /// The shared rules' scripts, laid out in the app as they are in web/.
+    private static let scripts = Bundle.main.bundleURL.appendingPathComponent("rules")
+
+    /// A new table with the settings as they are now, and its first hand dealt.
+    private func openTable() {
+        lastEventId = 0
+        do {
+            let opened = try SharedSpadesTable(config: Self.config(from: settings), scripts: Self.scripts, viewer: Self.me)
+            table = opened
+            show(opened)
+            apply(.start)
+        } catch {
+            fault("\(error)")
+        }
+    }
+
+    private func show(_ table: SharedSpadesTable) {
+        state = table.state
+        status = table.status
+    }
+
     // MARK: - what the screen shows
 
-    var status: String { SpadesReview.status(state, seat: Self.me) }
     var me: SpadesPlayer { state.players[Self.me] }
     var partner: SpadesPlayer { state.players[SpadesGame.partnerOf(Self.me)] }
-    var isMyTurn: Bool { SpadesGame.seatToAct(state) == Self.me }
+    var isMyTurn: Bool { table?.seatToAct == Self.me }
     var pace: Pace { settings.pace(for: .spades) }
 
     /// The bids the stepper offers: everything legal except nil, which has
     /// its own button. Empty when it is not our turn to bid.
     var bidRange: ClosedRange<Int> {
-        let legal = SpadesGame.legalBids(state, seat: Self.me).filter { $0 > 0 }
+        let legal = (table?.legalBids ?? []).filter { $0 > 0 }
         guard let lo = legal.min(), let hi = legal.max() else { return 1...SpadesGame.handSize }
         return lo...hi
     }
 
     var handItems: [HandCardItem] {
         let hand = me.hand
-        switch state.phase {
-        case .play where isMyTurn:
-            let legal = SpadesGame.legalPlays(state, seat: Self.me)
-            return hand.map { c in
-                let ok = legal.contains(c)
-                return HandCardItem(card: c, description: SpadesCards.describe(c),
-                                    badge: badge(c),
-                                    playable: ok,
-                                    reason: ok ? nil : SpadesGame.whyNot(state, seat: Self.me, card: c))
-            }
-        default:
+        guard let table, state.phase == .play, isMyTurn else {
             // Bidding included: the whole hand is readable while you decide,
             // and nothing is marked unavailable.
             return hand.map { HandCardItem(card: $0, description: SpadesCards.describe($0), badge: badge($0)) }
+        }
+        return hand.map { c in
+            let why = table.whyNot(c)
+            return HandCardItem(card: c, description: SpadesCards.describe(c), badge: badge(c),
+                                playable: why == nil, reason: why)
         }
     }
 
@@ -163,6 +182,9 @@ final class SpadesSession: GameSession {
 
     /// The button in the lower left corner, phase by phase.
     var primary: GameControl {
+        guard table != nil else {
+            return GameControl("Start a new game", key: "n") { [unowned self] in newGame() }
+        }
         switch state.phase {
         case .idle:
             return idle("Dealing")
@@ -187,16 +209,28 @@ final class SpadesSession: GameSession {
 
     var reviews: [ReviewItem] {
         [
-            ReviewItem("Hand", key: "h") { [unowned self] in SpadesReview.hand(state, seat: Self.me) },
-            ReviewItem("Trick", key: "t") { [unowned self] in SpadesReview.trick(state) },
-            ReviewItem("Last trick", key: "l") { [unowned self] in SpadesReview.lastTrick(state) },
-            ReviewItem("Scores", key: "s") { [unowned self] in SpadesReview.scores(state) },
-            ReviewItem("Contract", key: "b") { [unowned self] in SpadesReview.contract(state, seat: Self.me) },
-            ReviewItem("Cards played", key: "c") { [unowned self] in SpadesReview.cardsPlayed(state, seat: Self.me) },
-            ReviewItem("Play order", key: "o") { [unowned self] in SpadesReview.playOrder(state) },
-            ReviewItem("Who is here", key: "w") { [unowned self] in SpadesReview.whoIsHere(state, seat: Self.me) },
+            ReviewItem("Hand", key: "h") { [unowned self] in review("hand") },
+            ReviewItem("Trick", key: "t") { [unowned self] in review("trick") },
+            ReviewItem("Last trick", key: "l") { [unowned self] in review("lastTrick") },
+            ReviewItem("Scores", key: "s") { [unowned self] in review("scores") },
+            ReviewItem("Contract", key: "b") { [unowned self] in review("contract") },
+            ReviewItem("Cards played", key: "c") { [unowned self] in review("cardsPlayed") },
+            ReviewItem("Play order", key: "o") { [unowned self] in review("playOrder") },
+            ReviewItem("Who is here", key: "w") { [unowned self] in review("who") },
             ReviewItem("Status") { [unowned self] in status }
         ]
+    }
+
+    /// A sentence from the shared rules, by its name in words.js.
+    private func review(_ which: String) -> String {
+        guard let table else { return Self.brokenText }
+        do {
+            return try table.say(which)
+        } catch {
+            // The menu speaks what this answers with.
+            fault("\(error)", speak: false)
+            return Self.brokenText
+        }
     }
 
     func name(_ seat: Int) -> String { state.players[seat].name }
@@ -212,6 +246,10 @@ final class SpadesSession: GameSession {
     // MARK: - what the person does
 
     func tap(_ item: HandCardItem) {
+        guard let table else {
+            announcer.error(Self.brokenText)
+            return
+        }
         switch state.phase {
         case .bidding:
             announcer.error("Bid first.")
@@ -220,7 +258,7 @@ final class SpadesSession: GameSession {
                 announcer.error("Not your turn. Waiting for \(name(state.turn)).")
                 return
             }
-            if let why = SpadesGame.whyNot(state, seat: Self.me, card: item.card) {
+            if let why = table.whyNot(item.card) {
                 announcer.error("\(item.card.name) cannot be played: \(why).")
                 return
             }
@@ -253,7 +291,7 @@ final class SpadesSession: GameSession {
     }
 
     func nextHand() {
-        guard SpadesGame.canDeal(state) else { return }
+        guard table?.canDeal == true else { return }
         apply(.nextHand)
         runBots()
     }
@@ -261,12 +299,11 @@ final class SpadesSession: GameSession {
     func newGame() {
         botTask?.cancel()
         gate.cancel()
-        // The engine rebuilds from its config, and its log starts again at
-        // one; both are brought up to date here.
-        state.config = Self.config(from: settings)
-        lastEventId = 0
-        apply(.newGame)
-        apply(.start)
+        write("A new game is ready.")
+        announcer.say("A new game is ready.")
+        // A new table, so rules changed in the settings sheet take effect
+        // here, as the sheet promises.
+        openTable()
         runBots()
     }
 
@@ -276,17 +313,46 @@ final class SpadesSession: GameSession {
         announcer.clear()
     }
 
-    // MARK: - the engine
+    // MARK: - the rules
+
+    static let brokenText = "The game hit a fault and can't continue. Start a new game."
+
+    /// The table can't be trusted any more. Stop, say so, and offer a new game,
+    /// rather than wait for a move that will never come.
+    private func fault(_ cause: String, speak: Bool = true) {
+        botTask?.cancel()
+        gate.cancel()
+        table = nil
+        status = Self.brokenText
+        write("Fault: \(cause)")
+        // Nothing is said after it. The log has what was still waiting.
+        announcer.clear()
+        if speak { announcer.error(Self.brokenText) }
+    }
+
+    /// One move through the rules, for any seat.
+    private func move(_ action: SpadesAction, seat: Int) -> ActionResult {
+        guard let table else { return .faulted(Self.brokenText) }
+        let r = table.apply(seat: seat, action)
+        if r.ok { show(table) }
+        if r.fault { fault(r.reason ?? "no cause given") }
+        return r
+    }
 
     @discardableResult
-    private func apply(_ action: SpadesAction, seat: Int = SpadesSession.me, speak: Bool = true) -> Bool {
-        let r = SpadesGame.applyAction(&state, seat: seat, action: action, rng: &rng)
-        if !r.ok {
+    private func apply(_ action: SpadesAction) -> Bool {
+        let r = move(action, seat: Self.me)
+        if r.ok {
+            drain(batch: false)
+        } else if !r.fault {
             announcer.error(r.reason?.asSentence ?? "That was refused.")
-            return false
         }
-        if speak { drain(batch: false) }
-        return true
+        return r.ok
+    }
+
+    private func write(_ text: String) {
+        logSerial += 1
+        log.insert(LogEntry(id: logSerial, text: text), at: 0)
     }
 
     /// New events into the log and, unless told to hold them, out loud.
@@ -295,10 +361,7 @@ final class SpadesSession: GameSession {
         let fresh = state.log.events(for: Self.me, since: lastEventId)
         guard !fresh.isEmpty else { return [] }
         lastEventId = fresh.last!.id
-        for e in fresh {
-            logSerial += 1
-            log.insert(LogEntry(id: logSerial, text: e.text), at: 0)
-        }
+        for e in fresh { write(e.text) }
         let texts = fresh.map(\.text)
         if !batch { announcer.say(batch: texts) }
         return texts
@@ -319,7 +382,7 @@ final class SpadesSession: GameSession {
         // it did.
         let batching = pace == .immediate || (!settings.speakEveryPlay && pace != .waitForMe)
         while !Task.isCancelled,
-              let seat = SpadesGame.seatToAct(state),
+              let seat = table?.seatToAct,
               state.players[seat].occupant == .bot {
             // The pause is between plays. A bid is one short sentence and
             // goes straight into the announcement queue.
@@ -327,10 +390,20 @@ final class SpadesSession: GameSession {
                 await gate.wait(pace)
                 if Task.isCancelled { return }
             }
-            guard let action = SpadesAI.decide(state, seat: seat, rng: &rng) else { break }
-            let r = SpadesGame.applyAction(&state, seat: seat, action: action, rng: &rng)
+            let action: SpadesAction
+            do {
+                guard let chosen = try table?.decide(seat: seat) else {
+                    fault("the computer could not find a move")
+                    break
+                }
+                action = chosen
+            } catch {
+                fault("\(error)")
+                break
+            }
+            let r = move(action, seat: seat)
             if !r.ok {
-                announcer.error("The computer's move was refused: \(r.reason ?? "no reason given").")
+                if !r.fault { fault("the computer's move was refused: \(r.reason ?? "no reason given")") }
                 break
             }
             if batching {
@@ -339,6 +412,7 @@ final class SpadesSession: GameSession {
                 drain(batch: false)
             }
         }
+        guard table != nil else { return }
         if !held.isEmpty { announcer.say(batch: held) }
         turnCameToMe()
     }
@@ -355,8 +429,7 @@ final class SpadesSession: GameSession {
         case .play:
             announcer.say(status)
             if settings.autofocus {
-                let legal = SpadesGame.legalPlays(state, seat: Self.me)
-                let first = SpadesCards.sortHand(me.hand).first { legal.contains($0) } ?? me.hand.first
+                let first = SpadesCards.sortHand(me.hand).first { table?.whyNot($0) == nil } ?? me.hand.first
                 focus(first?.id)
             }
         default:

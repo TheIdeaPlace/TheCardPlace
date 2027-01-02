@@ -5,8 +5,8 @@ game's `web/<game>/js/`) is the one copy of the rules, the computer players and 
 see. Windows and iOS run those files instead of their own C# and Swift versions. Screens, focus,
 speech, pace, storage and networking stay native.
 
-**Status:** Hearts on Windows and iOS uses them. The other four games still use their own engines,
-which stay until their replacements have passed on each platform.
+**Status:** Hearts and Spades on Windows and iOS use them. The other three games still use their own
+engines, which stay until their replacements have passed on each platform.
 
 ## Why JavaScript
 
@@ -68,7 +68,7 @@ remaining differences, which are mostly wording, settings and bugs.
 
 - `web/hearts/js/words.js` holds the review sentences and the status line, for the web page and the
   apps. The wording is the Windows app's, which said the most.
-- `src/TheCardPlace.Play/Shared/SharedHeartsEngine.cs` runs the rules for the Windows table. It
+- `src/TheCardPlace.Play/Shared/SharedEngine.cs`, with a short `SharedHeartsEngine.cs` beside it, runs the rules for the Windows table. It
   fills in the screen's state from what the player's seat may see, so the screen already works from
   what an online table would send.
 - `SharedHeartsTests` plays 40 whole games on the old and new engines together, from all four
@@ -78,14 +78,26 @@ remaining differences, which are mostly wording, settings and bugs.
 - A computer move takes about 1 ms on a desktop PC. The first table in the packaged program took
   0.6 to 0.85 seconds, so the app warms the rules up in the background once its window is open.
 - After a fault the table stops, says so, and offers a new game.
-- On iOS, `ios/CardGamesKit/Sources/SharedHearts` does the same job, and its `SharedHeartsTests`
+- On iOS, `ios/CardGamesKit/Sources/SharedTables` does the same job, and its `SharedHeartsTests`
   make the same 40-game comparison with the Swift rules. The app carries the scripts in `rules/`,
   copied from `web/` by `ios/project.yml` when it is built.
+
+## Spades
+
+- `web/spades/js/words.js` holds its review sentences, again in the Windows app's wording.
+- The rules now keep the cards played this hand, in the order played, and every seat may see them.
+  "Cards played" needs them on all platforms. The computer players still don't use them.
+- `SharedSpadesTests`, on Windows and iOS, play 32 games on the old and new engines together and
+  compare the same things as for Hearts. They match, apart from "was led" in the old Swift wording,
+  which is now "were led".
+- On the web it gains "Wait for me to continue", which had no wait in Hearts or Spades.
 
 ## Moving a game over
 
 1. Settle the differences listed for it in `docs/rules-comparison/`.
 2. Move its review sentences out of `ui.js` into a shared file, so the apps can use them.
-3. Put the app's screen on the shared rules, with its existing tests passing unchanged.
-4. Time the slowest computer move on a real phone.
-5. Keep the old engine for one release, then remove it.
+3. Add the game to `SharedEngine` on Windows and `SharedTables` on iOS: its state, settings and
+   actions. Compare whole games with the old engine.
+4. Put the app's screen on the shared rules, with its existing tests passing unchanged.
+5. Time the slowest computer move on a real phone.
+6. Keep the old engine for one release, then remove it.

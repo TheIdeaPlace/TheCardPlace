@@ -1,37 +1,12 @@
 import CardCore
 import HeartsEngine
 import XCTest
-@testable import SharedHearts
 @testable import SharedRules
+@testable import SharedTables
 
 /// The shared rules against the Swift ones they replace: the same cards, the same moves, and every
 /// line, review sentence, refusal and computer choice compared. Goes when the Swift rules go.
 final class SharedHeartsTests: XCTestCase {
-    private let web = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("web")
-
-    /// Gives the shared rules' shuffle the numbers that make it deal what the Swift shuffle would.
-    /// The two start from packs in a different order, so the same numbers would not.
-    private final class SameDeal {
-        private var rng: RandomSource
-        private var numbers: [Double] = []
-        init(seed: UInt64) { rng = RandomSource(seed: seed) }
-
-        func next() -> Double {
-            if numbers.isEmpty {
-                let want = Card.fullDeck.shuffled(with: &rng)
-                var pack = HeartsCards.suitOrder.flatMap { s in Rank.allCases.reversed().map { Card($0, s) } }
-                for i in stride(from: pack.count - 1, to: 0, by: -1) {
-                    let j = pack.firstIndex(of: want[i])!
-                    pack.swapAt(i, j)
-                    numbers.append((Double(j) + 0.5) / Double(i + 1))
-                }
-            }
-            return numbers.removeFirst()
-        }
-    }
-
     /// Every target from every seat, half with the computer's choices and half with any legal pass
     /// and card. A target of 1 ends at the first hand, where ties are common.
     func testWholeGamesMatchTheOldEngine() throws {
@@ -56,7 +31,8 @@ final class SharedHeartsTests: XCTestCase {
         var old = HeartsGame.createGame(config)
         var oldRng = RandomSource(seed: seed)
         var dice = RandomSource(seed: seed &+ 1000)
-        let now = try SharedHeartsTable(config: config, scripts: web, viewer: viewer, random: SameDeal(seed: seed).next)
+        let now = try SharedHeartsTable(config: config, scripts: web, viewer: viewer,
+                                        random: SameDeal(seed: seed, pack: Card.fullDeck, suits: HeartsCards.suitOrder).next)
         let game = "seed \(seed), seat \(viewer)"
         // The shared rules say more at the end of a hand, so that line is made here from the old scores.
         var hands: [String] = []
