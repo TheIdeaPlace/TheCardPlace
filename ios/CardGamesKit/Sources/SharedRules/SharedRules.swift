@@ -21,7 +21,9 @@ public final class SharedRules {
     ///   - game: the game's folder under `web/`, such as "hearts".
     ///   - scripts: a folder laid out as `web/` is: `<game>/js/…` and `shared/js/host.js`.
     ///   - seed: a fixed seed for tests and demos; leave out for play.
-    public init(game: String, scripts: URL, seed: UInt32? = nil) throws {
+    ///   - random: numbers from 0 up to but not including 1, for tests that need particular
+    ///     cards. Left out, the system's generator is used.
+    public init(game: String, scripts: URL, seed: UInt32? = nil, random: (() -> Double)? = nil) throws {
         guard let context = JSContext() else { throw Problem.script("no JavaScript context") }
         self.context = context
         // words.js holds a game's review sentences. Not every game has one yet.
@@ -43,7 +45,7 @@ public final class SharedRules {
         if let seed {
             try call("useSeed", seed)
         } else {
-            let next: @convention(block) () -> Double = { Double.random(in: 0..<1) }
+            let next: @convention(block) () -> Double = { random?() ?? Double.random(in: 0..<1) }
             try call("useRandom", JSValue(object: next, in: context) as Any)
         }
     }

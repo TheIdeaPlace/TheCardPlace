@@ -26,6 +26,21 @@ targets:
     deploymentTarget: "17.0"
     sources:
       - path: TheCardPlace
+      # The shared rules, straight from web/. In the app they are in rules/, laid out as web/ is.
+      - path: ../web/hearts/js
+        name: hearts rules
+        includes: [cards.js, game.js, ai.js, view.js, words.js]
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: rules/hearts/js
+      - path: ../web/shared/js
+        name: shared rules
+        includes: [host.js]
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: rules/shared/js
     info:
       path: TheCardPlace/Info.plist
       properties:
@@ -51,6 +66,8 @@ targets:
         product: CardCore
       - package: CardGamesKit
         product: HeartsEngine
+      - package: CardGamesKit
+        product: SharedHearts
       - package: CardGamesKit
         product: EuchreEngine
       - package: CardGamesKit

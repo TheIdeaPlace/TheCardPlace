@@ -37,6 +37,13 @@ jobs:
       - name: Engine tests
         working-directory: ios/CardGamesKit
         run: swift test
+      # A phone runs JavaScriptCore without its just-in-time compiler. This turns it off here,
+      # for an idea of the speed. It is not a phone, so a real one still has to be timed.
+      - name: Hearts speed without the just-in-time compiler
+        working-directory: ios/CardGamesKit
+        env:
+          JSC_useJIT: 'false'
+        run: swift test --filter SharedHeartsTests.testAMoveTakesNoTimeAnybodyWouldNotice
       # The same recorded games in the iOS simulator's JavaScriptCore. Same engine as
       # a phone, though a phone runs it without the just-in-time compiler.
       - name: Shared rules on an iPhone simulator
