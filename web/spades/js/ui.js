@@ -1113,6 +1113,9 @@
       return;
     }
 
+    /* With one of these held the key is the browser's, not ours. */
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
     var k = (e.key || '').toLowerCase();
 
     /* E and G are the same keys in every game here. B is NOT: in the other four
@@ -1140,7 +1143,7 @@
       return;
     }
 
-    if (KEYS[k] && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (KEYS[k]) {
       e.preventDefault();
       say(SAY[KEYS[k]](), { request: true });
     }

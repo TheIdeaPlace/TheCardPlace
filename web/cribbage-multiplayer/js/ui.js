@@ -83,6 +83,7 @@
   var lastSpoken = '';
   var handMode = 'idle';         // idle | play | throw
   var selected = {};             // card id -> true, while choosing what to throw
+  var chosenIn = 0;     // the hand the choice belongs to
   var handFocus = 0;
   var logFocus = 0;
   var lastActionsKey = null;
@@ -442,6 +443,8 @@
     state = SH.Table.view();
     /* A choice of cards is kept until the table has taken it, in case it says no. */
     if (state && !(state.phase === 'discard' && !state.players[mySeat].hasDiscarded)) selected = {};
+    /* The move may have been missed altogether, by a dropped connection. */
+    if (state && state.handNumber !== chosenIn) { selected = {}; chosenIn = state.handNumber; }
     return state;
   }
 
@@ -2066,10 +2069,12 @@
     to.focus();
   }
 
-  function othersMoving() {
-    return !!state && SH.Table.isLocal() && settings.pace === 0 && state.phase !== 'idle' &&
-      !myMove();
+  /* Is a computer player in this tab the next to move? */
+  function othersDue() {
+    return !!state && SH.Table.isLocal() && state.phase !== 'idle' && !myMove();
   }
+
+  function othersMoving() { return settings.pace === 0 && othersDue(); }
 
   /* Where somebody whose control has gone belongs: what there is to do, or the
    * hand while others play. */
@@ -2377,10 +2382,15 @@
   }
 
   function onSettingChanged() {
+    var waited = settings.pace < 0;
     settings = readForm();
     saveSettings();
     applySkin();
-    if (state) { lastActionsKey = null; render(); }
+    if (!state) return;
+    lastActionsKey = null;
+    /* Nothing was going to move until Continue, and it may have gone. */
+    if (waited && settings.pace >= 0 && othersDue()) tick();
+    else render();
   }
 
   function resetSettings() {

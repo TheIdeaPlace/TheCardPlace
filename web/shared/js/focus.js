@@ -35,6 +35,7 @@
   var lost = false;      // it went, and nothing has had focus since
   var game = null;
   var queued = false;
+  var patience = 0;      // running while the others are moving
 
   function usable(n) {
     if (!n || !n.isConnected || n.disabled) return false;
@@ -66,7 +67,7 @@
     return null;
   }
 
-  function check() {
+  function check(waitedEnough) {
     queued = false;
     if (!last || !nowhere()) return;
     /* Remembered, because the control may come back: a button that was off while
@@ -77,8 +78,12 @@
      * go for good, or to be wanted again if the table says no. */
     if (SH.Table.pending()) return;
     /* With no pause between the others' moves, our turn is next, and one move of
-     * focus says so. */
-    if (game.busy()) return;
+     * focus says so. If it hasn't come in half a second it may never: a
+     * computer player has failed, say. */
+    if (game.busy() && !waitedEnough) {
+      patience = patience || setTimeout(function () { patience = 0; check(true); }, 500);
+      return;
+    }
     var to = twin(last) || game.home();
     if (!usable(to)) return;
     to.focus();
@@ -88,7 +93,7 @@
   function soon() {
     if (queued) return;
     queued = true;
-    Promise.resolve().then(check);
+    Promise.resolve().then(function () { check(); });
   }
 
   function keep(opts) {
@@ -96,6 +101,8 @@
     doc.addEventListener('focusin', function (e) {
       put = null;
       lost = false;
+      clearTimeout(patience);
+      patience = 0;
       if (e.target.closest('dialog')) return;
       last = e.target;
       /* A removed button can't say where it was. */
@@ -107,7 +114,7 @@
      * one, or to the button that deals, and a key that repeats would use that
      * too, and play out the hand. */
     doc.addEventListener('keydown', function (e) {
-      if (!e.repeat || e.ctrlKey || e.altKey || e.metaKey || inDialog()) return;
+      if (!e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
       var t = e.target;
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
       var acts = /^[nN0-9]$/.test(e.key) || (e.key === 'Enter' &&

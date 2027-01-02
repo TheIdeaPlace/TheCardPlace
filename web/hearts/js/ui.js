@@ -163,6 +163,7 @@
   var handFocus = 0;
   var logFocus = 0;         // which log entry holds the tab stop
   var selected = {};        // card id -> true, while choosing a pass
+  var chosenIn = 0;     // the hand the choice belongs to
   var botTimer = null;
 
   /* ---------------- the announcer ---------------- */
@@ -760,6 +761,8 @@
   /* The choice is kept until the table has taken it, in case it says no. Then
    * the card to wait on is one that is staying. */
   function passTaken() {
+    /* The pass may have been missed altogether, by a dropped connection. */
+    if (state && state.dealNumber !== chosenIn) { selected = {}; chosenIn = state.dealNumber; }
     if (!Object.keys(selected).length || !state ||
         (state.phase === 'passing' && !passedIn(mySeat))) return;
     var hand = state.players[mySeat].hand;
@@ -1044,6 +1047,9 @@
       return;
     }
 
+    /* With one of these held the key is the browser's, not ours. */
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
     var k = (e.key || '').toLowerCase();
     /* N moves the game forward: deal the next hand, start the game, continue.
      * An ACTION rather than a review, so it is ignored inside the log where the
@@ -1064,7 +1070,7 @@
       return;
     }
 
-    if (KEYS[k] && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (KEYS[k]) {
       e.preventDefault();
       say(SAY[KEYS[k]](), { request: true });
     }

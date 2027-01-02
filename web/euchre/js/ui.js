@@ -90,6 +90,7 @@
   var lastSpoken = '';
   var handMode = 'idle';         // idle | play | discard
   var selected = null;           // the card id chosen to put back, while discarding
+  var chosenIn = 0;     // the hand the choice belongs to
   var bidAlone = false;          // the "and go alone" toggle, while bidding
   var handFocus = 0;
   var logFocus = 0;
@@ -487,6 +488,8 @@
     state = SH.Table.view();
     /* A choice of cards is kept until the table has taken it, in case it says no. */
     if (state && !(state.phase === 'discard' && state.dealer === mySeat)) selected = null;
+    /* The move may have been missed altogether, by a dropped connection. */
+    if (state && state.handNumber !== chosenIn) { selected = null; chosenIn = state.handNumber; }
     return state;
   }
 
@@ -2201,10 +2204,13 @@
     to.focus();
   }
 
-  function othersMoving() {
-    return !!state && SH.Table.isLocal() && settings.pace === 0 && state.phase !== 'idle' &&
+  /* Is a computer player in this tab the next to move? */
+  function othersDue() {
+    return !!state && SH.Table.isLocal() && state.phase !== 'idle' &&
       state.phase !== 'handOver' && !isHumanTurn();
   }
+
+  function othersMoving() { return settings.pace === 0 && othersDue(); }
 
   /* Where somebody whose control has gone belongs: what there is to do, or the
    * hand while others play. */
@@ -2540,6 +2546,7 @@
   }
 
   function onSettingChanged() {
+    var waited = settings.pace < 0;
     settings = readForm();
     saveSettings();
     applySkin();
@@ -2549,7 +2556,9 @@
        * next one. Re-rendering here keeps the labels and the hand in step with
        * a skin change without touching the game. */
       lastActionsKey = null;
-      render();
+      /* Nothing was going to move until Continue, and it may have gone. */
+      if (waited && settings.pace >= 0 && othersDue()) tick();
+      else render();
     }
   }
 

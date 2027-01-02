@@ -167,6 +167,26 @@ async function until(page, ok, what, each) {
 }
 const ours = n => (n.mine || n.over) && !n.pending;
 
+/* Speech waits its turn, and longer on a busy machine. True, or what was said. */
+async function hears(page, re) {
+  for (let i = 0; i < 150; i++) {
+    if (re.test(await page.evaluate(() => T.said.join(' ')))) return true;
+    await sleep(20);
+  }
+  return page.evaluate(() => T.said.join(' '));
+}
+
+async function hold(page, key, times = 6) {
+  for (let i = 0; i < times; i++) { await page.keyboard.down(key); await sleep(20); }
+  await page.keyboard.up(key);
+}
+
+const setting = (page, id, value) => page.evaluate((id, value) => {
+  const n = document.getElementById(id);
+  n.value = value;
+  n.dispatchEvent(new Event('change', { bubbles: true }));
+}, id, value);
+
 async function press(page, passBids) {
   const was = await look(page);
   const did = await page.evaluate(passBids => {
@@ -209,9 +229,8 @@ async function hand(browser, autofocus, passBids, seed, pace = '900') {
         /* It can't be played yet, and has to say so. */
         await page.evaluate(() => { T.said = []; });
         await page.keyboard.press('Enter');
-        await sleep(400);
-        const said = await page.evaluate(() => T.said.join(' '));
-        check(/cannot play|Not your turn/i.test(said), when + ', Enter on the next card said: ' + said);
+        const said = await hears(page, /cannot play|Not your turn/i);
+        check(said === true, when + ', Enter on the next card said: ' + said);
         saw('a card that waits');
       }
     }
@@ -308,11 +327,126 @@ async function held(browser, autofocus, pace, key) {
   await toThePlay(page);
   const was = await look(page);
   await page.evaluate(() => T.next(false).focus());
-  for (let i = 0; i < 20; i++) { await page.keyboard.down(key); await sleep(20); }
-  await page.keyboard.up(key);
+  await hold(page, key, 20);
   const now = await look(page);
   check(now.cards === was.cards - 1, key + ' was held at pace ' + pace + ' and played ' + (was.cards - now.cards) + ' cards');
   saw('a key held');
+  await page.close();
+}
+
+/* Plays our card, at the pace where the others wait for Continue. */
+async function toContinue(page) {
+  const waits = n => !n.mine && !n.pending && n.buttons.some(b => /^Continue/.test(b));
+  let now = await toThePlay(page);
+  for (let i = 0; i < 8; i++) {
+    const did = await press(page, false);
+    now = await until(page, n => n.moment !== did.was.moment && (ours(n) || waits(n)), 'our card to land');
+    if (waits(now)) return now;
+  }
+  throw new Error('never came to Continue');
+}
+
+/* N held is one press. N with Alt is the browser's. Keys that are meant to
+ * repeat still do: the arrows, and anything typed. */
+async function repeats(browser) {
+  const page = await open(browser, false, [], { seed: 7, pace: '-1' });
+  await toContinue(page);
+  await page.evaluate(() => {
+    const act = SH.AI.act;
+    T.acts = 0;
+    SH.AI.act = function () { T.acts++; return act.apply(this, arguments); };
+  });
+  await page.keyboard.down('Alt');
+  await hold(page, 'n');
+  await page.keyboard.up('Alt');
+  await sleep(60);
+  let acts = await page.evaluate(() => T.acts);
+  check(!acts, 'Alt+N moved the game ' + acts + ' times');
+  await hold(page, 'n');
+  await sleep(60);
+  acts = await page.evaluate(() => T.acts);
+  check(acts === 1, 'N was held and moved the game ' + acts + ' times');
+
+  /* The first is the press, and the rest are repeats. */
+  const at = box => page.evaluate(box => [...document.getElementById(box).children].indexOf(document.activeElement), box);
+  await page.evaluate(() => document.querySelector('#hand .card').focus());
+  await hold(page, 'ArrowRight', 3);
+  check(await at('hand') > 1, 'an arrow was held in the hand and went to card ' + (await at('hand') + 1));
+  await page.keyboard.press('g');
+  await hold(page, 'ArrowDown', 3);
+  check(await at('log') > 1, 'an arrow was held in the log and went to entry ' + (await at('log') + 1));
+
+  /* One field in a dialog, and one on the page. */
+  await page.keyboard.down('Shift');
+  await page.keyboard.press('B');
+  await page.keyboard.up('Shift');
+  check((await look(page)).focus === 'dialog', 'the key for a bug report did not open it');
+  await page.focus('#bug-what');
+  for (const key of ['n', '3', 'Enter']) await hold(page, key, 3);
+  const typed = await page.evaluate(() => document.getElementById('bug-what').value);
+  check(typed === 'nnn333\n\n\n', 'n, 3 and Enter were held in the bug report and typed ' + JSON.stringify(typed));
+  await page.keyboard.press('Escape');
+  await sleep(80);
+  await page.evaluate(() => {
+    const field = document.createElement('input');
+    field.id = 'a-field';
+    document.body.appendChild(field);
+    field.focus();
+  });
+  for (const key of ['n', '3']) await hold(page, key, 3);
+  const field = await page.evaluate(() => document.getElementById('a-field').value);
+  check(field === 'nnn333', 'n and 3 were held in a field and typed ' + JSON.stringify(field));
+  saw('keys that repeat');
+  await page.close();
+}
+
+/* The others stop: one of them fails, or the pace changes under Continue. */
+async function stalled(browser, autofocus) {
+  let page = await open(browser, autofocus, [], { seed: 7, pace: '0' });
+  let now = await toThePlay(page);
+  await page.evaluate(() => { SH.AI.act = () => { T.failed = true; throw new Error('a fault for the test'); }; });
+  for (let i = 0; i < 4 && !await page.evaluate(() => T.failed); i++) { await press(page, false); await sleep(60); }
+  check(await page.evaluate(() => T.failed), 'no computer player failed');
+  await sleep(900);
+  placed(await look(page), 'a computer player failed');
+  saw('a computer player failed');
+  await page.close();
+
+  /* In Hearts and Spades the pace is fixed when the game starts. */
+  for (const pace of /hearts|spades/.test(game) ? [] : ['0', '900']) {
+    page = await open(browser, autofocus, [], { seed: 7, pace: '-1' });
+    now = await toContinue(page);
+    await page.focus('#btn-settings');
+    await setting(page, 'opt-pace', pace);
+    await until(page, n => n.moment !== now.moment && ours(n), 'the others to move when the pace became ' + pace);
+    saw('the pace changed at Continue');
+    await page.close();
+  }
+}
+
+/* Cards chosen, and the connection gone until the next hand. */
+async function missed(browser) {
+  const page = await open(browser, false, [], { latency: 40, seed: SEEDS[0] });
+  let now = await until(page, ours, 'our turn');
+  for (let i = 0; i < 20 && !now.over; i++) {
+    const did = await press(page, false);
+    if (!did.choosing) {
+      await until(page, n => n.moment !== did.was.moment, 'the move to land');
+      now = await until(page, ours, 'our turn');
+      continue;
+    }
+    const chosen = () => page.evaluate(() => document.querySelectorAll('#hand [aria-pressed="true"]').length);
+    check(await chosen() === 1, 'a card was chosen and ' + await chosen() + ' say so');
+    await page.evaluate(() => {
+      const s = T.server.peek();
+      s['dealNumber' in s ? 'dealNumber' : 'handNumber']++;
+      T.server.start();
+    });
+    await sleep(200);
+    check(await chosen() === 0, 'a card chosen in one hand was still chosen in the next');
+    saw('a hand missed');
+    break;
+  }
   await page.close();
 }
 
@@ -377,15 +511,19 @@ async function elsewhere(browser) {
 }
 
 /* Into a game from the lobby, on our turn, and then somebody else sits down. */
-async function entering(browser) {
+async function entering(browser, seed) {
   const page = await browser.newPage();
-  await page.evaluateOnNewDocument(prepare, 7);
+  await page.evaluateOnNewDocument(prepare, seed);
   await page.goto(pathToFileURL(path.join(root, 'index.html')).href, { waitUntil: 'load' });
   await page.evaluate(() => {
     /* The browser remembers it from the last page, and only on can move anybody. */
     const auto = document.getElementById('opt-autofocus');
     auto.checked = true;
     auto.dispatchEvent(new Event('change', { bubbles: true }));
+    SH.Table.onChange(() => {
+      const now = T.look();
+      if (T.first === undefined && now && now.phase !== 'idle') T.first = now.mine;
+    });
     SH.Net.connect = (o, fn) => SH.LocalServer.create({ config: { names: ['a', 'b', 'c', 'd'], numPlayers: 4 }, botDelay: 30, latency: 10 }).connect(null, fn);
     (document.getElementById('play-online') || document.getElementById('setup-online')).click();
     document.getElementById('lobby-code').value = 'ABCDE';
@@ -406,7 +544,10 @@ async function entering(browser) {
     check(at.focus === 'btn-settings', 'we came in from the lobby, went to Settings in ' + now.phase + ', and were moved to ' + at.focus);
   }
   saw('in from the lobby');
+  const first = await page.evaluate(() => T.first);
+  if (first) saw('in from the lobby to our turn');
   await page.close();
+  return first;
 }
 
 /* A slow table that refuses, or never answers, or has something else happen. */
@@ -505,14 +646,16 @@ const SEEDS = /sheephead/.test(game) ? [1, 3] : [20260825, 7];
 
 /* What each game can't help but come to. If it stops, this has stopped looking. */
 const MUST = ['moved on after play', 'the next card', 'a card that waits', 'told of the turn', 'a key held',
-  'the end of the log', 'a table not made', 'in from the lobby', 'left at the log', 'left at the toolbar', 'left at nothing, by clicking',
+  'the end of the log', 'a table not made', 'in from the lobby to our turn', 'keys that repeat',
+  'a computer player failed', 'left at the log', 'left at the toolbar', 'left at nothing, by clicking',
   'a card refused', 'the table sent again', 'a move never answered']
-  .concat(/hearts|spades/.test(game) ? [] : ['a control went behind a dialog'])
+  .concat(/hearts|spades/.test(game) ? [] : ['a control went behind a dialog', 'the pace changed at Continue'])
   .concat(game === 'hearts' ? ['moved on after passing', 'a selection cleared'] : [])
   .concat(game === 'spades' ? ['moved on after bidding'] : [])
   .concat(game === 'euchre' ? ['moved on after bid1', 'moved on after bid2'] : [])
   .concat(/cribbage/.test(game) ? ['moved on after discard', 'moved on after count'] : [])
   .concat(/sheephead/.test(game) ? ['moved on after pick', 'moved on after bury', 'a selection cleared'] : [])
+  .concat(/hearts|cribbage|sheephead/.test(game) ? ['a hand missed'] : [])
   .concat(['a button refused']);
 
 (async () => {
@@ -534,9 +677,13 @@ const MUST = ['moved on after play', 'the next card', 'a card that waits', 'told
       dialogs += seen['a control went behind a dialog'] || 0;
       seen['a control went behind a dialog'] = 0;
       await online(browser, autofocus, SEEDS[0]);
+      await stalled(browser, autofocus);
     }
     await elsewhere(browser);
-    await entering(browser);
+    /* A deal where the first turn is ours, and one where we wait for it. */
+    for (let seed = 7; seed < 27 && !await entering(browser, seed); seed++);
+    await repeats(browser);
+    if (!/spades/.test(game)) await missed(browser);
     await leftAlone(browser);
     await clearing(browser, SEEDS[0]);
     seen['a control went behind a dialog'] = dialogs === 2;

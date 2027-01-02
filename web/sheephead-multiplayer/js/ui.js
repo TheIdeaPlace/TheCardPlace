@@ -88,6 +88,7 @@
   var lastSpoken = '';
   var handMode = 'idle';         // idle | play | bury
   var selected = {};             // card id -> true, while burying
+  var chosenIn = 0;     // the hand the choice belongs to
   var handFocus = 0;
   var logFocus = 0;
   var lastActionsKey = null;
@@ -503,6 +504,8 @@
     state = SH.Table.view();
     /* A choice of cards is kept until the table has taken it, in case it says no. */
     if (state && !(state.phase === 'bury' && state.picker === mySeat)) selected = {};
+    /* The move may have been missed altogether, by a dropped connection. */
+    if (state && state.handNumber !== chosenIn) { selected = {}; chosenIn = state.handNumber; }
     return state;
   }
 
@@ -2124,10 +2127,13 @@
     to.focus();
   }
 
-  function othersMoving() {
-    return !!state && SH.Table.isLocal() && settings.pace === 0 && state.phase !== 'idle' &&
+  /* Is a computer player in this tab the next to move? */
+  function othersDue() {
+    return !!state && SH.Table.isLocal() && state.phase !== 'idle' &&
       state.phase !== 'handOver' && !isHumanTurn();
   }
+
+  function othersMoving() { return settings.pace === 0 && othersDue(); }
 
   /* Where somebody whose control has gone belongs: what there is to do, or the
    * hand while others play. */
@@ -2208,6 +2214,7 @@
     }
     if (k === 'g') { e.preventDefault(); focusLogEntry(0); return; }
     if (k === 'e') { e.preventDefault(); openExport(); return; }
+    if (k === 'b') { e.preventDefault(); openBug(); return; }
 
     var map = { h: 'hand', t: 'trick', l: 'last', s: 'score', p: 'teams', c: 'count',
       o: 'order', w: 'who', r: 'repeat' };
@@ -2563,10 +2570,12 @@
     saveSettings();
     applySkin();          // presentation only, so it applies with or without a game
     if (!state) return;
-    var fresh = readForm();
+    var fresh = readForm(), waited = settings.pace < 0;
     ['pace', 'verbose', 'autofocus', 'skin', 'layout'].forEach(function (k) { settings[k] = fresh[k]; });
     RULE_FIELDS.forEach(function (k) { settings[k] = fresh[k]; });
-    render();
+    /* Nothing was going to move until Continue, and it may have gone. */
+    if (waited && settings.pace >= 0 && othersDue()) tick();
+    else render();
   }
 
   function resetSettings() {
