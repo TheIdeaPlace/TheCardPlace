@@ -39,6 +39,8 @@ apply. What was decided for the ones a player could notice:
   leaves it to the player.
 - **Rows 3, 15, 38 and 44:** not changed. Each platform keeps its own way of starting over, its own
   key names in the prompts and its own way of choosing names.
+- **Last count on iPhone:** starting over after a finished game now clears it, as on Windows. It used
+  to keep the finished game's last count until the next one.
 
 ## Differences
 

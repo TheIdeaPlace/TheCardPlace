@@ -97,6 +97,28 @@ same(G.illegalReason(table, 0, '9D'), 'it would take the count to thirty-four, p
 const pairs = G.scoreHand(['7H', '7S', 'AH', 'AS'].map(card), card('KC'), false);
 same(pairs.parts.filter(p => p.kind === 'pair').map(p => p.text).join(', '), 'a pair of aces for two, a pair of sevens for two');
 
+/* ---- a table saved before the last count was kept still has it in the log ---- */
+const older = G.createGame({ names: ['You', 'Bo'] });
+delete older.lastCount;
+same(W.lastCount(V.forSeat(older, 0)), 'Nothing has been counted yet.');
+older.events.push({ id: 900, kind: 'count', text: 'Bo counts two.' }, { id: 901, kind: 'info', text: 'Later.' });
+same(W.lastCount(V.forSeat(older, 0)), 'Bo counts two.');
+
+/* ---- the computer's quick scoring agrees with the real one ---- */
+let roll = 12345;
+const next = n => (roll = (roll * 1103515245 + 12345) % 2147483648) % n;
+for (let i = 0; i < 20000; i++) {
+  const deck = C.newDeck(), kept = [];
+  /* One in four all of a suit, or a flush would hardly come up. */
+  const suit = C.SUITS[next(4)];
+  const pool = i % 4 ? deck : deck.filter(c => c.s === suit);
+  while (kept.length < 4) kept.push(pool.splice(next(pool.length), 1)[0]);
+  const left = C.newDeck().filter(c => !kept.includes(c));
+  const up = left[next(left.length)];
+  const quick = sandbox.SH.AI.averageHandValue(kept, [up]), real = G.scoreHand(kept, up, false).total;
+  check(quick === real, C.ids(kept).join(' ') + ' with ' + up.id + ': ' + quick + ', not ' + real);
+}
+
 console.log('words: ' + checks + ' assertions');
 fails.forEach(f => console.log('  FAIL ' + f));
 console.log('words: ' + (fails.length ? 'FAILED' : 'OK'));

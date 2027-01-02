@@ -54,8 +54,8 @@ moves that must be refused, and takes in the reasons.
 It doesn't cover a person's own moves, or starting a second game at the same table.
 
 Speed on a desktop PC with Jint: most moves take a few milliseconds. The slowest is a Cribbage
-discard, up to about 450 ms in a fresh process and 90 ms after, so computer moves run away from the
-UI thread. iPhone speed is not measured yet. Apps there run JavaScriptCore without its just-in-time
+discard, about 20 to 25 ms. Computer moves are chosen on the UI thread on Windows and iPhone, so a
+slow one holds up keys and the screen reader: keep them short. iPhone speed is not measured yet. Apps there run JavaScriptCore without its just-in-time
 compiler, which a simulator may have, so it has to be timed on a real phone.
 
 ## Before this was built

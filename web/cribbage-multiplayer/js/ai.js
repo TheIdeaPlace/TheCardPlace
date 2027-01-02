@@ -64,11 +64,44 @@
    * yourself and a present to your opponent.
    */
   function averageHandValue(kept, unseen) {
-    var total = 0;
+    if (!unseen.length) return G.scoreHand(kept, null, false).total;
+    var flush = kept.every(function (c) { return c.s === kept[0].s; });
+    var byRank = {}, total = 0;
     for (var i = 0; i < unseen.length; i++) {
-      total += G.scoreHand(kept, unseen[i], false).total;
+      var up = unseen[i];
+      if (byRank[up.r] === undefined) byRank[up.r] = rankPoints(kept.concat(up));
+      total += byRank[up.r];
+      if (flush) total += up.s === kept[0].s ? 5 : 4;
+      for (var j = 0; j < kept.length; j++) if (kept[j].r === 'J' && kept[j].s === up.s) total += 1;
     }
-    return unseen.length ? total / unseen.length : G.scoreHand(kept, null, false).total;
+    return total / unseen.length;
+  }
+
+  /* Fifteens, pairs and runs: everything in a hand that suits don't touch.
+   *
+   * G.scoreHand gives the same numbers and is what every score comes from. This
+   * exists because a discard needs 690 of them, and scoreHand also builds the
+   * words. In the apps that held the screen still for a tenth of a second.
+   * `tests/words.js` holds the two together. */
+  function rankPoints(cards) {
+    var ways = [1], held = [], points = 0, i, n;
+    for (n = 1; n <= 15; n++) ways[n] = 0;
+    for (i = 0; i <= 14; i++) held[i] = 0;
+    for (i = 0; i < cards.length; i++) {
+      var worth = C.value(cards[i]), at = C.order(cards[i]);
+      for (n = 15; n >= worth; n--) ways[n] += ways[n - worth];
+      points += held[at] * 2;             // one pair with each already there
+      held[at]++;
+    }
+    points += ways[15] * 2;
+    /* Five cards have room for only one run of three or more. */
+    var length = 0, times = 1;
+    for (i = 1; i <= 14; i++) {
+      if (held[i]) { length++; times *= held[i]; continue; }
+      if (length >= 3) points += length * times;
+      length = 0; times = 1;
+    }
+    return points;
   }
 
   /* What two cards are worth going into a crib, before anything joins them.
