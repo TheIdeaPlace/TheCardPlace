@@ -42,11 +42,13 @@
   var SH = global.SH = global.SH || {};
   var C = SH.Cards;
   var G = SH.Game;
+  var W = SH.Words;
 
   var el = {};
   var state = null;
   var mySeat = 0;
   var pace = 450;
+  var server = null;        // the table in this tab, or null at an online one
 
   /* SETTINGS, REMEMBERED — and there is ONE set of controls, in the dialog.
    *
@@ -235,106 +237,9 @@
 
   function myTeam() { return state ? state.players[mySeat].team : 0; }
 
-  function listOf(items) {
-    if (!items.length) return 'nothing';
-    if (items.length === 1) return items[0];
-    return items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1];
-  }
-
   function bidWord(b) { return b === null ? 'still to bid' : b === 0 ? 'nil' : String(b); }
 
-  /* The hand, grouped by suit.
-   *
-   * The trump suit is NAMED ONCE, at the end, rather than "trump" being appended
-   * to each of five spades. Thirteen card names is already forty seconds of
-   * speech; five repetitions of one word inside it is how a player stops
-   * listening. C.role() says "trump" where a single card is named on its own,
-   * which is where it is genuinely needed. */
-  function handText() {
-    var hand = state.players[mySeat].hand;
-    if (!hand.length) return 'Your hand is empty.';
-    var bySuit = {};
-    hand.forEach(function (c) {
-      (bySuit[c.s] = bySuit[c.s] || []).push(C.RANK_NAME[c.r]);
-    });
-    var parts = [];
-    C.SUITS.forEach(function (s) {
-      if (!bySuit[s]) return;
-      parts.push(C.SUIT_NAME[s] + (s === C.TRUMP ? ' (trump)' : '') +
-        ': ' + listOf(bySuit[s]));
-    });
-    var spades = bySuit[C.TRUMP] ? bySuit[C.TRUMP].length : 0;
-    return parts.join('. ') + '. ' +
-      (spades ? spades + (spades === 1 ? ' spade' : ' spades') + '.' : 'No spades.');
-  }
-
-  function trickText() {
-    if (!state.trick.length) return 'Nothing has been played to this trick yet.';
-    var parts = state.trick.map(function (t) {
-      return seatName(t.seat) + ' played the ' + C.name(t.card);
-    });
-    var led = state.trick[0].card.s;
-    var w = G.trickWinner(state.trick);
-    return parts.join(', ') + '. ' + C.SUIT_NAME[led] + ' was led. ' +
-      seatName(w.seat) + ' is winning it.';
-  }
-
-  function lastTrickText() {
-    if (!state.lastTrick) return 'No trick has been completed yet.';
-    var lt = state.lastTrick;
-    var parts = lt.cards.map(function (t) {
-      return seatName(t.seat) + ' played the ' + C.name(t.card);
-    });
-    return parts.join(', ') + '. ' + seatName(lt.winner) + ' took it.';
-  }
-
-  function scoreText() {
-    return teamName(0) + ' ' + state.scores[0] + ' with ' + bagWord(state.bags[0]) + ', ' +
-      teamName(1) + ' ' + state.scores[1] + ' with ' + bagWord(state.bags[1]) +
-      '. Playing to ' + G.targetOf(state) + '.';
-  }
-
   function bagWord(n) { return n + (n === 1 ? ' bag' : ' bags'); }
-
-  /* THE CONTRACT — the single most useful sentence in this game.
-   *
-   * What the pair promised, what they have, and therefore what is still needed.
-   * A negative "needs" is said as bags rather than as a negative number, because
-   * "minus two" is not what is happening: two tricks past the contract IS two
-   * bags, and naming them that way is the difference between a player who knows
-   * they are sandbagging and one who finds out at the end of the hand. */
-  function contractText() {
-    if (state.phase === 'bidding') {
-      var said = state.players.filter(function (p) { return p.bid !== null; });
-      if (!said.length) return 'Nobody has bid yet.';
-      return said.map(function (p) {
-        return seatName(p.index) + ' ' + bidWord(p.bid);
-      }).join(', ') + '.';
-    }
-    var lines = [];
-    for (var t = 0; t < 2; t++) {
-      var contract = contractFor(t), took = tricksFor(t);
-      var need = contract - took;
-      var tail;
-      if (need > 0) tail = need + ' more ' + (need === 1 ? 'trick' : 'tricks') + ' needed';
-      else if (need === 0) tail = 'made it exactly';
-      else tail = (-need) + ' over, ' + bagWord(-need) + ' so far';
-      lines.push(teamName(t) + ' bid ' + contract + ', took ' + took + ' — ' + tail);
-    }
-    /* Your own side first. The other pair's contract matters, but not as much as
-     * yours, and a read-out that opens with somebody else's number makes you
-     * wait for your own. */
-    if (myTeam() === 1) lines.reverse();
-    return lines.join('. ') + '.';
-  }
-
-  function contractFor(team) {
-    var n = 0;
-    state.players.forEach(function (p) {
-      if (p.team === team && p.bid !== null) n += p.bid;
-    });
-    return n;
-  }
 
   function tricksFor(team) {
     var n = 0;
@@ -342,38 +247,15 @@
     return n;
   }
 
-  /* What has gone, and the fact that decides how the rest of the hand plays:
-   * whether spades can be led yet. */
-  function countText() {
-    var played = state.tricksPlayed;
-    var left = G.HAND - played;
-    return played + (played === 1 ? ' trick' : ' tricks') + ' played, ' +
-      left + ' to go. Spades ' +
-      (state.spadesBroken ? 'are broken.' : 'have not been broken.');
-  }
-
-  function orderText() {
-    var from = state.trick.length ? state.trick[0].seat : state.leader;
-    var names = [];
-    for (var i = 0; i < state.players.length; i++) {
-      names.push(seatName((from + i) % state.players.length));
-    }
-    return 'Play goes ' + names.join(', then ') + '.';
-  }
-
-  /* Who is here, AND WHO IS WITH WHOM. In a partnership game that second part is
-   * not decoration — a player who has lost track of which two seats are theirs
-   * is playing against their own partner. */
-  function whoText() {
-    var parts = [];
-    for (var t = 0; t < 2; t++) {
-      var members = state.players.filter(function (p) { return p.team === t; });
-      parts.push(members.map(function (p) {
-        return p.name + ' (' + (p.occupant === 'human' ? 'a person' : 'computer') + ')';
-      }).join(' and ') + (t === myTeam() ? ', your side' : ''));
-    }
-    return parts.join('. Against: ') + '.';
-  }
+  /* The review sentences are in words.js, shared with the Windows and iOS apps. */
+  function handText() { return W.hand(state, mySeat); }
+  function trickText() { return W.trick(state); }
+  function lastTrickText() { return W.lastTrick(state); }
+  function scoreText() { return W.scores(state); }
+  function contractText() { return W.contract(state, mySeat); }
+  function countText() { return W.cardsPlayed(state, mySeat); }
+  function orderText() { return W.playOrder(state); }
+  function whoText() { return W.who(state, mySeat); }
 
   /* ---------------- rendering ---------------- */
 
@@ -395,40 +277,7 @@
   }
 
   function statusText() {
-    if (state.phase === 'bidding') {
-      if (state.turn === mySeat) {
-        return 'Your bid. How many tricks will you take? ' +
-          (state.players[G.partnerOf(mySeat)].bid !== null
-            ? seatName(G.partnerOf(mySeat)) + ' bid ' +
-              bidWord(state.players[G.partnerOf(mySeat)].bid) + '.'
-            : 'Your partner has not bid yet.');
-      }
-      return 'Waiting for ' + seatName(state.turn) + ' to bid.';
-    }
-    if (state.phase === 'play') {
-      /* The contract travels with the turn line, because it is the number the
-       * player needs at exactly the moment they are choosing a card. */
-      var need = contractFor(myTeam()) - tricksFor(myTeam());
-      var tail = need > 0 ? ' You need ' + need + ' more.'
-        : need === 0 ? ' Your contract is made.'
-        : ' ' + bagWord(-need) + ' over.';
-      if (state.turn === mySeat) {
-        return 'Your turn. ' + (state.trick.length
-          ? C.SUIT_NAME[state.trick[0].card.s] + ' was led.'
-          : 'You lead.') + tail;
-      }
-      return 'Waiting for ' + seatName(state.turn) + '.' + tail;
-    }
-    if (state.phase === 'handOver') {
-      return 'Hand ' + state.dealNumber + ' is over. ' + scoreText();
-    }
-    if (state.phase === 'gameOver') {
-      return state.winner >= 0
-        ? teamName(state.winner) + ' win, ' + state.scores[state.winner] +
-          ' to ' + state.scores[1 - state.winner] + '.'
-        : 'The game is over.';
-    }
-    return '';
+    return state.phase === 'idle' ? '' : W.status(state, mySeat);
   }
 
   function button(label, onClick, opts) {
@@ -469,7 +318,22 @@
     return b;
   }
 
+  /* "Wait for me to continue": the table in this tab is holding a computer
+   * player's card until the player asks for it. */
+  function waitingForMe() {
+    return pace < 0 && !!server && state.phase === 'play' && state.turn !== mySeat;
+  }
+
   function renderActions() {
+    /* The button is kept from one card to the next. Rebuilding it would drop
+     * focus, and putting focus back would read "Continue" after every card. */
+    if (waitingForMe()) {
+      if (el.actions.querySelector('.continue')) return;
+      el.actions.innerHTML = '';
+      el.actions.appendChild(button('Continue', function () { server.next(); },
+        { primary: true, className: 'continue' }));
+      return;
+    }
     el.actions.innerHTML = '';
     var add = function (b) { el.actions.appendChild(b); };
 
@@ -692,8 +556,10 @@
         : 'Waiting for the bidding to come round.';
     }
     if (state.phase === 'play' && state.turn === mySeat) {
-      if (state.trick.length) return C.SUIT_NAME[state.trick[0].card.s] + ' was led.';
-      if (!state.spadesBroken) return 'Spades have not been broken, so they cannot be led yet.';
+      if (state.trick.length) return C.SUIT_NAME[state.trick[0].card.s] + ' were led.';
+      /* A hand of nothing but spades may lead one. */
+      var allSpades = state.players[mySeat].hand.every(C.isTrump);
+      if (!state.spadesBroken && !allSpades) return 'Spades have not been broken, so they cannot be led yet.';
       return 'You lead.';
     }
     return '';
@@ -834,7 +700,7 @@
     tbody.innerHTML = '';
     for (var t = 0; t < 2; t++) {
       var tr2 = global.document.createElement('tr');
-      var contract = contractFor(t), took = tricksFor(t);
+      var contract = G.contractOf(state, t), took = tricksFor(t);
       cell(tr2, 'th', teamName(t) + (t === myTeam() ? ' (you)' : ''));
       cell(tr2, 'td', String(state.scores[t]));
       var bagCell = cell(tr2, 'td', String(state.bags[t]));
@@ -1021,6 +887,7 @@
   }
 
   var lastMoment = '';
+  var wasWaiting = false;
 
   function onTableChange() {
     state = SH.Table.view();
@@ -1031,6 +898,8 @@
      * has been shuffled away. */
     if (!(state.phase === 'bidding' && state.turn === mySeat)) pendingBid = null;
     drain();
+    var active = global.document.activeElement;
+    var onContinue = !!active && active.classList.contains('continue');
     render();
 
     /* Focus moves when the GAME MOVED and the move is now ours.
@@ -1049,6 +918,10 @@
     /* Only if they asked for it. Moving focus is help when you are waiting to
      * play and an interruption when you are reading the log. */
     if (mine && moment !== lastMoment && settings.autofocus) focusForTurn();
+    /* Continue takes focus once, when the waiting starts. When it goes, focus
+     * can't stay on it, whatever the setting. */
+    else if (waitingForMe() ? !wasWaiting && settings.autofocus : onContinue) focusForTurn();
+    wasWaiting = waitingForMe();
     lastMoment = moment;
   }
 
@@ -1435,6 +1308,7 @@
     lobbyStatus('Joining table ' + spellCode(clean) + '…');
 
     var myName = (el['opt-name'].value || 'MyPlayerName').slice(0, 16);
+    server = null;
     SH.Table.startOnline(seat, function (handler) {
       return SH.Net.connect({ code: clean, seat: seat, name: myName }, handler, onNetStatus);
     });
@@ -1555,6 +1429,7 @@
 
   function leaveTable() {
     SH.Table.close();
+    server = null;
     /* Leaving on purpose is the one thing that must clear this. Without it,
      * going back to the menu and reloading offers to rejoin the table you just
      * walked away from. */
@@ -1585,7 +1460,7 @@
     settingsToForm();
     applySkin();
 
-    pace = settings.pace < 0 ? 0 : settings.pace;
+    pace = settings.pace;
 
     handFocus = 0;
     logFocus = 0;
@@ -1605,8 +1480,8 @@
       nilValue: G.NIL_VALUE,
       difficulty: 'hard'
     };
-    var srv = SH.LocalServer.create({ config: cfg, latency: 0, botDelay: pace });
-    SH.Table.startOnline(null, function (handler) { return srv.connect(null, handler); });
+    server = SH.LocalServer.create({ config: cfg, latency: 0, botDelay: pace });
+    SH.Table.startOnline(null, function (handler) { return server.connect(null, handler); });
 
     dealWhenReady = true;
   }

@@ -43,6 +43,7 @@
   var state = null;
   var mySeat = 0;
   var pace = 450;
+  var server = null;        // the table in this tab, or null at an online one
 
   /* SETTINGS, REMEMBERED — and there is ONE set of controls, in the dialog.
    *
@@ -266,6 +267,7 @@
        * happens to be primary right now. Hearts was the only game without it. */
       b.setAttribute('data-advance', '1');
     }
+    if (opts.className) b.className = (b.className ? b.className + ' ' : '') + opts.className;
     if (opts.disabled) {
       /* aria-disabled rather than the disabled attribute, WITH A REASON. A
        * disabled button cannot be focused, so a screen reader user tabbing
@@ -283,7 +285,22 @@
     return b;
   }
 
+  /* "Wait for me to continue": the table in this tab is holding a computer
+   * player's card until the player asks for it. */
+  function waitingForMe() {
+    return pace < 0 && !!server && state.phase === 'play' && state.turn !== mySeat;
+  }
+
   function renderActions() {
+    /* The button is kept from one card to the next. Rebuilding it would drop
+     * focus, and putting focus back would read "Continue" after every card. */
+    if (waitingForMe()) {
+      if (el.actions.querySelector('.continue')) return;
+      el.actions.innerHTML = '';
+      el.actions.appendChild(button('Continue', function () { server.next(); },
+        { primary: true, className: 'continue' }));
+      return;
+    }
     el.actions.innerHTML = '';
     var add = function (b) { el.actions.appendChild(b); };
 
@@ -789,11 +806,14 @@
    * a local move produced one, so there is exactly one path from "something
    * happened" to "the screen and the voice say so". */
   var lastMoment = '';
+  var wasWaiting = false;
 
   function onTableChange() {
     state = SH.Table.view();
     if (!state) return;
     drain();
+    var active = global.document.activeElement;
+    var onContinue = !!active && active.classList.contains('continue');
     render();
 
     /* Focus moves when the GAME MOVED and the move is now ours.
@@ -830,6 +850,10 @@
      * play and an interruption when you are reading the log — which is why it
      * is a setting in the other games and now here. */
     if (mine && moment !== lastMoment && settings.autofocus) focusForTurn();
+    /* Continue takes focus once, when the waiting starts. When it goes, focus
+     * can't stay on it, whatever the setting. */
+    else if (waitingForMe() ? !wasWaiting && settings.autofocus : onContinue) focusForTurn();
+    wasWaiting = waitingForMe();
     lastMoment = moment;
   }
 
@@ -1222,6 +1246,7 @@
      * second person to arrive asks for seat 0, is told it is taken, and cannot
      * join at all. */
     var myName = (el['opt-name'].value || 'MyPlayerName').slice(0, 16);
+    server = null;
     SH.Table.startOnline(seat, function (handler) {
       return SH.Net.connect({ code: clean, seat: seat, name: myName }, handler, onNetStatus);
     });
@@ -1335,6 +1360,7 @@
 
   function leaveTable() {
     SH.Table.close();
+    server = null;
     /* Leaving on purpose is the one thing that must clear this. Without it,
      * going back to the menu and reloading offers to rejoin the table you just
      * walked away from. */
@@ -1368,7 +1394,7 @@
     settingsToForm();
     applySkin();
 
-    pace = settings.pace < 0 ? 0 : settings.pace;
+    pace = settings.pace;
 
     selected = {};
     handFocus = 0;
@@ -1383,8 +1409,8 @@
       pointsToWin: settings.points,
       difficulty: 'hard'
     };
-    var srv = SH.LocalServer.create({ config: cfg, latency: 0, botDelay: pace });
-    SH.Table.startOnline(null, function (handler) { return srv.connect(null, handler); });
+    server = SH.LocalServer.create({ config: cfg, latency: 0, botDelay: pace });
+    SH.Table.startOnline(null, function (handler) { return server.connect(null, handler); });
 
     /* Nothing is dealt until the table says so — the same rule online, where it
      * is the host giving people time to arrive, and offline, where it costs one

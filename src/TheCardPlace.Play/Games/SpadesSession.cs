@@ -1,22 +1,32 @@
 using System.Globalization;
 using TheCardPlace.Core;
+using TheCardPlace.Play.Shared;
 using TheCardPlace.Spades;
 
 namespace TheCardPlace.Play.Games;
 
-/// <summary>One game of spades from the player's chair. A port of the iOS SpadesSession.</summary>
+/// <summary>
+/// One game of spades from the player's chair. The rules, the computer players and the review
+/// sentences are the shared ones in web/spades/js; this is the screen's side of them.
+/// </summary>
 public sealed class SpadesSession : GameSession<SpadesState, SpadesAction>
 {
     /// <summary>The number in the bid box. Nil has its own button, so it is never reached by stepping.</summary>
     private int _bid = 3;
 
     public SpadesSession(AppSettings settings, Announcer announcer, RandomSource? rng = null)
-        : base(GameKind.Spades, settings, announcer, new SpadesEngine(), rng) { }
+        : this(settings, announcer, new SharedSpadesEngine(viewer: 0), rng) { }
+
+    /// <summary>For tests that deal particular cards.</summary>
+    internal SpadesSession(AppSettings settings, Announcer announcer, SharedSpadesEngine engine, RandomSource? rng = null)
+        : base(GameKind.Spades, settings, announcer, engine, rng) { }
+
+    private SharedSpadesEngine Rules => (SharedSpadesEngine)Engine;
 
     protected override SpadesState CreateState()
     {
         var gs = Settings.For(GameKind.Spades);
-        return SpadesGame.CreateGame(new SpadesConfig
+        return Rules.CreateTable(new SpadesConfig
         {
             Names = Settings.Names(SpadesGame.Seats),
             Difficulty = gs.Difficulty,
@@ -31,7 +41,7 @@ public sealed class SpadesSession : GameSession<SpadesState, SpadesAction>
     protected override string SeatName(int seat) => Name(seat);
     private static string Num(int n) => n.ToString(CultureInfo.InvariantCulture);
 
-    protected override string StatusText => SpadesReview.Status(State, Me);
+    protected override string StatusText => Rules.Say("status");
     public override int HandCapacity => SpadesGame.HandSize;
     protected override bool UnderWay => State.Phase is not (SpadesPhase.GameOver or SpadesPhase.Idle);
 
@@ -40,7 +50,7 @@ public sealed class SpadesSession : GameSession<SpadesState, SpadesAction>
     {
         get
         {
-            var legal = SpadesGame.LegalBids(State, Me).Where(b => b > 0).ToList();
+            var legal = Rules.LegalBids.Where(b => b > 0).ToList();
             return legal.Count > 0 ? legal : Enumerable.Range(1, SpadesGame.HandSize).ToList();
         }
     }
@@ -52,9 +62,11 @@ public sealed class SpadesSession : GameSession<SpadesState, SpadesAction>
             var hand = SpadesCards.SortHand(MePlayer.Hand);
             if (State.Phase == SpadesPhase.Play && IsMyTurn)
             {
-                var legal = SpadesGame.LegalPlays(State, Me);
-                return hand.Select(c => new HandCard(c, SpadesCards.Describe(c), legal.Contains(c),
-                    legal.Contains(c) ? null : SpadesGame.WhyNot(State, Me, c), false, Badge(c))).ToList();
+                return hand.Select(c =>
+                {
+                    var why = Rules.WhyNot(c);
+                    return new HandCard(c, SpadesCards.Describe(c), why is null, why, false, Badge(c));
+                }).ToList();
             }
             // Bidding included: the whole hand is readable while you decide.
             return hand.Select(c => new HandCard(c, SpadesCards.Describe(c), Badge: Badge(c))).ToList();
@@ -167,14 +179,14 @@ public sealed class SpadesSession : GameSession<SpadesState, SpadesAction>
 
     protected override IReadOnlyList<ReviewItem> ReviewItems =>
     [
-        new("Hand", 'h', () => SpadesReview.Hand(State, Me)),
-        new("Trick", 't', () => SpadesReview.Trick(State)),
-        new("Last trick", 'l', () => SpadesReview.LastTrick(State)),
-        new("Scores", 's', () => SpadesReview.Scores(State)),
-        new("Contract and bids", 'b', () => SpadesReview.Contract(State, Me)),
-        new("Cards played", 'c', () => SpadesReview.CardsPlayed(State, Me)),
-        new("Play order", 'o', () => SpadesReview.PlayOrder(State)),
-        new("Who is here", 'w', () => SpadesReview.WhoIsHere(State, Me)),
+        new("Hand", 'h', () => Rules.Say("hand")),
+        new("Trick", 't', () => Rules.Say("trick")),
+        new("Last trick", 'l', () => Rules.Say("lastTrick")),
+        new("Scores", 's', () => Rules.Say("scores")),
+        new("Contract and bids", 'b', () => Rules.Say("contract")),
+        new("Cards played", 'c', () => Rules.Say("cardsPlayed")),
+        new("Play order", 'o', () => Rules.Say("playOrder")),
+        new("Who is here", 'w', () => Rules.Say("who")),
         new("Status", null, () => Status),
     ];
 
@@ -191,7 +203,7 @@ public sealed class SpadesSession : GameSession<SpadesState, SpadesAction>
                     Announcer.Error($"Not your turn. Waiting for {Name(State.Turn)}.");
                     return;
                 }
-                if (SpadesGame.WhyNot(State, Me, item.Card) is { } why)
+                if (Rules.WhyNot(item.Card) is { } why)
                 {
                     Announcer.Error($"{item.Card.Name} cannot be played: {why}.");
                     return;
@@ -221,7 +233,7 @@ public sealed class SpadesSession : GameSession<SpadesState, SpadesAction>
 
     private void NextHand()
     {
-        if (!SpadesGame.CanDeal(State)) return;
+        if (!Rules.CanDeal) return;
         Act(new SpadesAction.NextHand());
     }
 

@@ -189,6 +189,9 @@ jobs:
       - name: Shared keyboard
         run: npm run test:keys
 
+      - name: Wait for me to continue
+        run: npm run test:waiting
+
       - name: The log reads the same way everywhere
         run: npm run test:log
 
@@ -266,6 +269,9 @@ jobs:
 
       - name: Shared keyboard
         run: npm run test:keys
+
+      - name: Wait for me to continue
+        run: npm run test:waiting
 
       - name: The log reads the same way everywhere
         run: npm run test:log

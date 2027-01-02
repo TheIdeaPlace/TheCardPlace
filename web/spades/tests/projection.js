@@ -66,18 +66,14 @@ function idsIn(view) {
 }
 
 /* What this seat is legitimately allowed to see the identity of, at this moment:
- * its own hand, whatever is on the table, and the trick that has just gone.
- *
- * Deliberately SHORTER than the hearts equivalent, which also allows every card
- * in every `taken` pile. This game keeps no taken piles — a trick is counted and
- * the cards are gone — so a projection carrying a completed trick from earlier
- * than lastTrick would be carrying something the engine itself does not retain,
- * which is exactly the sort of convenience field this suite exists to catch. */
+ * its own hand, and every card played this hand, each of which the whole table
+ * watched go down. The list is built here from the plays, and never read from
+ * state.played, so a card that got into that list early would be caught. */
 function allowedFor(state, seat) {
   const ok = new Set();
   state.players[seat].hand.forEach(c => ok.add(c.id));
-  state.trick.forEach(t => ok.add(t.card.id));
-  if (state.lastTrick) state.lastTrick.cards.forEach(t => ok.add(t.card.id));
+  const since = state.events.map(e => e.kind).lastIndexOf('deal');
+  state.events.slice(since + 1).filter(e => e.kind === 'play').forEach(e => ok.add(e.card));
   return ok;
 }
 

@@ -22,7 +22,11 @@ public static class GameFactory
     /// </summary>
     public static Task WarmUp() => Task.Run(() =>
     {
-        try { Shared.SharedHeartsEngine.WarmUp(); }
+        try
+        {
+            Shared.SharedHeartsEngine.WarmUp();
+            Shared.SharedSpadesEngine.WarmUp();
+        }
         catch (Exception ex) { System.Diagnostics.Trace.WriteLine("Warm-up failed: " + ex.Message); }
     });
 

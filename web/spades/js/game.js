@@ -128,6 +128,10 @@
       tricksPlayed: 0,
       spadesBroken: false,
       lastTrick: null,
+      /* Every card played this hand, in order, for "cards played" in words.js.
+       * The computer players don't read it: they remember only this trick and
+       * the last. */
+      played: [],
 
       /* Per TEAM, not per player, because rule 1 above is the game. */
       scores: [0, 0],
@@ -183,6 +187,11 @@
   function vb(state, seat) {
     var p = state.players[seat];
     return p ? p.name : 'seat ' + seat;
+  }
+
+  /* For the room's own sentences: "has" or "have", to go with the player's name. */
+  function verb(state, seat, third, second) {
+    return state.players[seat].name.toLowerCase() === 'you' ? second : third;
   }
 
   /* "You and Nell" — a partnership named by its people rather than by a number.
@@ -246,6 +255,7 @@
     state.tricksPlayed = 0;
     state.spadesBroken = false;
     state.lastTrick = null;
+    state.played = [];
 
     /* Bidding starts to the dealer's left and goes once around. The dealer bids
      * last, which is the only positional advantage in the game and the reason
@@ -406,6 +416,8 @@
     }
 
     state.trick.push({ seat: seat, card: card });
+    /* A game saved before this was kept has no list to add to. */
+    if (state.played) state.played.push(card);
 
     ev(state, 'play', vb(state, seat) + ' played the ' + C.name(card) + '.',
       { seat: seat, card: card.id });
@@ -698,6 +710,6 @@
     whyNot: whyNot,
     /* For the room, which writes prose about players too. */
     note: function (state, text) { return ev(state, 'info', text); },
-    vb: vb
+    vb: verb
   };
 })(typeof window !== 'undefined' ? window : globalThis);

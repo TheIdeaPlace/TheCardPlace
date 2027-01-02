@@ -136,6 +136,11 @@
     return p ? p.name : 'seat ' + seat;
   }
 
+  /* For the room's own sentences: "has" or "have", to go with the player's name. */
+  function verb(state, seat, third, second) {
+    return state.players[seat].name.toLowerCase() === 'you' ? second : third;
+  }
+
   function eventsFor(state, seat, since) {
     var out = [];
     for (var i = 0; i < state.events.length; i++) {
@@ -573,6 +578,6 @@
     holderOfTwoOfClubs: holderOfTwoOfClubs,
     /* For the room, which writes prose about players too. */
     note: function (state, text) { return ev(state, 'info', text); },
-    vb: vb
+    vb: verb
   };
 })(typeof window !== 'undefined' ? window : globalThis);
