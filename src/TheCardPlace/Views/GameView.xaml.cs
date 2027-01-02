@@ -400,7 +400,15 @@ public partial class GameView : UserControl
         FocusCard(item.Id);
     }
 
-    public void FocusLog() => FocusList(LogList);
+    /// <summary>
+    /// G goes to the newest line every time. Going back to the line you were last on, however old,
+    /// is what Tab and the label's access key do.
+    /// </summary>
+    public void FocusLog()
+    {
+        if (LogList.Items.Count > 0) LogList.SelectedIndex = 0;
+        FocusList(LogList);
+    }
 
     private void FocusPrimary() => PrimaryButton.Focus();
 
@@ -433,8 +441,10 @@ public partial class GameView : UserControl
             return;
         }
         if (list.SelectedIndex < 0) list.SelectedIndex = 0;
-        list.UpdateLayout();
+        // Laid out after the scroll, not before: a line out of sight has no element to take focus
+        // until then, and focus went nowhere without a word.
         list.ScrollIntoView(list.SelectedItem);
+        list.UpdateLayout();
         (list.ItemContainerGenerator.ContainerFromIndex(list.SelectedIndex) as UIElement)?.Focus();
     }
 

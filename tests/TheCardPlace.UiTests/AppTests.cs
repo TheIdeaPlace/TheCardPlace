@@ -615,6 +615,49 @@ public sealed partial class AppTests : IDisposable
     }
 
     /// <summary>
+    /// G goes to the newest line of the log however much has been added since it was last read.
+    /// Tab and Alt+L go back to the line that was left, even one that has gone out of sight.
+    /// </summary>
+    [Fact]
+    public void G_goes_to_the_newest_line_and_Tab_to_the_line_that_was_left()
+    {
+        StartGame("Hearts, four players", "Hearts");
+        PassThree();
+        WaitToHear(t => t.Contains("Your turn", StringComparison.Ordinal), "the turn");
+        static bool InLog(AutomationElement e) => e.ControlType == ControlType.ListItem && e.Parent?.Name == "Game log";
+        for (var round = 0; round < 3; round++)
+        {
+            Type('g');
+            WaitForFocus(e => InLog(e) && e.Properties.PositionInSet.ValueOrDefault == 1, "the newest line");
+            Send(VirtualKeyShort.DOWN);
+            Send(VirtualKeyShort.DOWN);
+            var size = WaitForFocus(e => InLog(e) && e.Properties.PositionInSet.ValueOrDefault == 3, "the third line").Properties.SizeOfSet.Value;
+            Send(VirtualKeyShort.ALT, VirtualKeyShort.KEY_Y);
+            for (var trick = 0; trick < 3; trick++)
+            {
+                WaitForFocus(e => e.Parent?.Name == "Your hand", "the hand");
+                _heard.Clear();
+                Send(VirtualKeyShort.ENTER);
+                WaitToHear(t => t.Contains("Your turn", StringComparison.Ordinal), "the next turn");
+                Thread.Sleep(200);
+            }
+            if (round == 0)
+            {
+                // Left on the third line, which newer ones have pushed down.
+                for (var i = 0; i < 15 && !InLog(Focused()); i++) Send(VirtualKeyShort.TAB);
+                var left = WaitForFocus(InLog, "the log, by Tab").Properties;
+                Assert.Equal(3 + left.SizeOfSet.Value - size, left.PositionInSet.Value);
+                Send(VirtualKeyShort.ALT, VirtualKeyShort.KEY_Y);
+                WaitForFocus(e => e.Parent?.Name == "Your hand", "the hand");
+                Send(VirtualKeyShort.ALT, VirtualKeyShort.KEY_L);
+                Assert.Equal(left.PositionInSet.Value, WaitForFocus(InLog, "the log, by Alt+L").Properties.PositionInSet.Value);
+                Send(VirtualKeyShort.ALT, VirtualKeyShort.KEY_Y);
+                WaitForFocus(e => e.Parent?.Name == "Your hand", "the hand");
+            }
+        }
+    }
+
+    /// <summary>
     /// Lines with the same words are separate items, each with its own place in the log. Nearly
     /// every game repeats a line by its eleventh trick; one that doesn't is played again.
     /// </summary>

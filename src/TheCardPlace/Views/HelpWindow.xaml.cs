@@ -20,7 +20,8 @@ public partial class HelpWindow : Window
     }
 
     public static HelpWindow Licenses() => new("Open source licenses",
-        [("Jint", License("Jint")), ("Acornima", License("Acornima")), ("Jint credits", License("JintCredits"))]);
+        [("Jint", License("Jint")), ("Acornima", License("Acornima")), ("Jint credits", License("JintCredits")),
+         (".NET", License("DotNet")), (".NET notices", License("DotNetNotices"))]);
 
     private static string License(string name)
     {
