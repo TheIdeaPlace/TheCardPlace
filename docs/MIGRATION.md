@@ -46,8 +46,8 @@ These are in `web/` here and not in the live games yet:
    saved settings carry over and the rooms accept it. Bring back the check in
    `web/shared/tests/wiring.js` that the publishing workflow covers every game. TheWorkBench's copy
    has it. Without it, a game can merge with every test passing and never reach the site.
-   Script addresses have no version, so a browser may mix an old page with new scripts, and Hearts
-   needs the new `words.js`. The new address has nothing cached. If the old address is ever
+   Script addresses have no version, so a browser may mix an old page with new scripts, and every
+   game on the shared rules (Hearts and Spades so far) needs its new `words.js`. The new address has nothing cached. If the old address is ever
    updated in place, add a version to the script addresses first.
 2. Check every page there, and a real online table in each of the five games.
 3. Turn off the room deploys in TheWorkBench, then turn them on here. This repository needs:
