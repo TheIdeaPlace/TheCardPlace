@@ -39,6 +39,12 @@ public sealed class HandItem(string id) : Observable
     public string? Badge { get => _badge; private set => Set(ref _badge, value); }
     public HandCard Source { get; private set; } = null!;
 
+    /// <summary>The card's place in the hand, from 1, and how many the hand holds.</summary>
+    public int Position { get; private set; }
+    public int Count { get; private set; }
+
+    public void Place(int position, int count) => (Position, Count) = (position, count);
+
     public void Update(HandCard c)
     {
         Source = c;

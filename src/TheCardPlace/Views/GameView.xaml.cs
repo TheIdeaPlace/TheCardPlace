@@ -206,6 +206,8 @@ public partial class GameView : UserControl
             item.Update(byId[id]);
             _hand.Insert(i, item);
         }, focused?.Id);
+        // Numbered before focus moves, without the card that is leaving.
+        for (var i = 0; i < cards.Count; i++) _hand.First(h => h.Id == cards[i].Id).Place(i + 1, cards.Count);
 
         if (target is not null)
         {

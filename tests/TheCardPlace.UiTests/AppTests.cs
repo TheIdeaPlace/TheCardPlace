@@ -545,6 +545,76 @@ public sealed partial class AppTests : IDisposable
     }
 
     /// <summary>
+    /// Keeps each element's name and position as they were when focus reached it. They come with
+    /// the event, as a screen reader asks for them, and not from a question asked afterwards, when
+    /// the list has already settled.
+    /// </summary>
+    private sealed class Arrivals : Interop.UIAutomationClient.IUIAutomationFocusChangedEventHandler
+    {
+        private const int NameId = 30005, PositionId = 30152, SizeId = 30153;
+        public ConcurrentQueue<(string Name, int Position, int Size)> Seen { get; } = new();
+
+        public static Interop.UIAutomationClient.IUIAutomationCacheRequest Wanted(Interop.UIAutomationClient.IUIAutomation automation)
+        {
+            var request = automation.CreateCacheRequest();
+            foreach (var id in new[] { NameId, PositionId, SizeId }) request.AddProperty(id);
+            return request;
+        }
+
+        public void HandleFocusChangedEvent(Interop.UIAutomationClient.IUIAutomationElement sender) =>
+            Seen.Enqueue(((string)sender.GetCachedPropertyValue(NameId), (int)sender.GetCachedPropertyValue(PositionId), (int)sender.GetCachedPropertyValue(SizeId)));
+    }
+
+    /// <summary>
+    /// The card focus reaches says its real place in the hand. The card focus leaves is still in
+    /// the list at that moment, and it was counted: "1 of 14" for the first of thirteen.
+    /// </summary>
+    [Fact]
+    public void A_card_that_gets_focus_says_its_place_in_the_hand()
+    {
+        StartGame("Hearts, four players", "Hearts");
+        WaitForFocus(e => e.Parent?.Name == "Your hand", "a card");
+        var arrivals = new Arrivals();
+        var native = _automation.NativeAutomation;
+        native.AddFocusChangedEventHandler(Arrivals.Wanted(native), arrivals);
+        try
+        {
+            for (var game = 0; game < 8; game++)
+            {
+                Send(VirtualKeyShort.HOME);
+                for (var i = 0; i < 6; i++) Send(VirtualKeyShort.RIGHT);
+                Send(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_N);
+                WaitForFocus(e => e.Name == "No", "the question");
+                arrivals.Seen.Clear();
+                Type('y');
+                WaitForFocus(e => e.Parent?.Name == "Your hand" && e.Properties.PositionInSet.ValueOrDefault == 1, "the first card");
+                Thread.Sleep(400);
+                var last = arrivals.Seen.Last();
+                Assert.Equal((last.Name, 1, 13), last);
+            }
+            PassThree();
+            for (var held = 13; held > 2; held--)
+            {
+                WaitToHear(t => t.Contains("Your turn", StringComparison.Ordinal), "the turn");
+                Thread.Sleep(300);
+                _heard.Clear();
+                arrivals.Seen.Clear();
+                Send(VirtualKeyShort.ENTER);
+                WaitToHear(t => t.Contains("Your turn", StringComparison.Ordinal), "the next turn");
+                Thread.Sleep(300);
+                var cards = arrivals.Seen.Where(a => a.Size > 0).ToList();
+                Assert.NotEmpty(cards);
+                Assert.All(cards, a => Assert.Equal((a.Name, held - 1), (a.Name, a.Size)));
+                Assert.All(cards, a => Assert.InRange(a.Position, 1, held - 1));
+            }
+        }
+        finally
+        {
+            native.RemoveFocusChangedEventHandler(arrivals);
+        }
+    }
+
+    /// <summary>
     /// Lines with the same words are separate items, each with its own place in the log. Nearly
     /// every game repeats a line by its eleventh trick; one that doesn't is played again.
     /// </summary>
