@@ -433,6 +433,20 @@ public partial class GameView : UserControl
         if (HandList.ItemContainerGenerator.ContainerFromItem(item) is ListBoxItem c) c.Focus();
     }
 
+    /// <summary>
+    /// Tab goes back to the line of the log that was left. Once newer lines have pushed it out of
+    /// sight it has no element, and WPF would take the first line it finds instead. That focus is
+    /// turned down before it lands, so the first line is never read on the way.
+    /// </summary>
+    private void LogList_PreviewGotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        var fromInside = e.OldFocus is DependencyObject old && ItemsControl.ContainerFromElement(LogList, old) is not null;
+        if (fromInside || LogList.SelectedItem is not { } left || Mouse.LeftButton == MouseButtonState.Pressed) return;
+        if (e.NewFocus is not ListBoxItem item || ReferenceEquals(item.DataContext, left)) return;
+        e.Handled = true;
+        FocusList(LogList);
+    }
+
     private static void FocusList(ListBox list)
     {
         if (list.Items.Count == 0)

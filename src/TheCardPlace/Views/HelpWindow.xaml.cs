@@ -21,7 +21,8 @@ public partial class HelpWindow : Window
 
     public static HelpWindow Licenses() => new("Open source licenses",
         [("Jint", License("Jint")), ("Acornima", License("Acornima")), ("Jint credits", License("JintCredits")),
-         (".NET", License("DotNet")), (".NET notices", License("DotNetNotices"))]);
+         (".NET", License("DotNet")), (".NET notices", License("DotNetNotices")),
+         ("WPF notices", License("WpfNotices")), ("C#/WinRT", License("CsWinRT"))]);
 
     private static string License(string name)
     {

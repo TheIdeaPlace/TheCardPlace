@@ -45,11 +45,11 @@ final class EuchreUITests: XCTestCase {
         // Five cards, each saying where it sits, and the bidding under way;
         // unless a computer ordered the upcard up at once. Then we already
         // hold six and are choosing what to put back, if we dealt, or the
-        // play has begun.
+        // play has begun. If our partner went alone, the hand may even be over.
         if app.status(startsWith: "You took the upcard", timeout: 1) {
             XCTAssertEqual(app.handCards.count, 6)
             XCTAssert(app.handCards.matching(NSPredicate(format: "label CONTAINS %@", "card 1 of 6")).firstMatch.exists)
-        } else {
+        } else if !app.currentStatus.hasPrefix("Hand ") {
             XCTAssertEqual(app.handCards.count, 5)
             XCTAssert(app.handCards.matching(NSPredicate(format: "label CONTAINS %@", "card 1 of 5")).firstMatch.exists)
             let status = app.currentStatus
@@ -104,8 +104,9 @@ final class EuchreUITests: XCTestCase {
             XCTAssert(app.staticTexts["The dealer's discard"].exists, "the face-down cards are shown once the hand is over")
             if sawTrumpLabel || newGameButton.exists { break outer }
             dealButton.tap()
-            // As at the first deal, a computer may order up before we look.
-            XCTAssert(dealButton.waitForNonExistence(timeout: 10), "the next hand is dealt")
+            // Gone once the next hand is dealt, or back already if that hand
+            // was played without us; either way the loop reads what is there.
+            _ = dealButton.waitForNonExistence(timeout: 2)
         }
 
         XCTAssertGreaterThanOrEqual(handsFinished, 1)

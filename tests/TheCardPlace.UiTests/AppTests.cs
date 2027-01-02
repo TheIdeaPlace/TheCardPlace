@@ -614,46 +614,80 @@ public sealed partial class AppTests : IDisposable
         }
     }
 
+    private static bool InLog(AutomationElement e) => e.ControlType == ControlType.ListItem && e.Parent?.Name == "Game log";
+
     /// <summary>
-    /// G goes to the newest line of the log however much has been added since it was last read.
-    /// Tab and Alt+L go back to the line that was left, even one that has gone out of sight.
+    /// Goes to the newest line with G, reads down to the third, goes back to the hand and plays
+    /// three tricks, so that newer lines push the third out of sight. Returns how many lines the
+    /// log held when it was left.
     /// </summary>
+    private int ReadThreeLinesThenPlayThreeTricks()
+    {
+        Type('g');
+        WaitForFocus(e => InLog(e) && e.Properties.PositionInSet.ValueOrDefault == 1, "the newest line, by G");
+        Send(VirtualKeyShort.DOWN);
+        Send(VirtualKeyShort.DOWN);
+        var size = WaitForFocus(e => InLog(e) && e.Properties.PositionInSet.ValueOrDefault == 3, "the third line").Properties.SizeOfSet.Value;
+        Send(VirtualKeyShort.ALT, VirtualKeyShort.KEY_Y);
+        for (var trick = 0; trick < 3; trick++)
+        {
+            WaitForFocus(e => e.Parent?.Name == "Your hand", "the hand");
+            _heard.Clear();
+            Send(VirtualKeyShort.ENTER);
+            WaitToHear(t => t.Contains("Your turn", StringComparison.Ordinal), "the next turn");
+            Thread.Sleep(200);
+        }
+        return size;
+    }
+
+    /// <summary>G goes to the newest line of the log however much has been added since it was read.</summary>
     [Fact]
-    public void G_goes_to_the_newest_line_and_Tab_to_the_line_that_was_left()
+    public void G_goes_to_the_newest_line_of_the_log_every_time()
     {
         StartGame("Hearts, four players", "Hearts");
         PassThree();
         WaitToHear(t => t.Contains("Your turn", StringComparison.Ordinal), "the turn");
-        static bool InLog(AutomationElement e) => e.ControlType == ControlType.ListItem && e.Parent?.Name == "Game log";
-        for (var round = 0; round < 3; round++)
+        for (var round = 0; round < 3; round++) ReadThreeLinesThenPlayThreeTricks();
+        Type('g');
+        WaitForFocus(e => InLog(e) && e.Properties.PositionInSet.ValueOrDefault == 1, "the newest line, by G");
+    }
+
+    /// <summary>
+    /// Tab, Shift+Tab and Alt+L go back to the line that was left, even one out of sight, and no
+    /// other line gets focus on the way.
+    /// </summary>
+    [Fact]
+    public void Tab_goes_back_to_the_line_of_the_log_that_was_left()
+    {
+        StartGame("Hearts, four players", "Hearts");
+        PassThree();
+        WaitToHear(t => t.Contains("Your turn", StringComparison.Ordinal), "the turn");
+        var size = ReadThreeLinesThenPlayThreeTricks();
+        var arrivals = new Arrivals();
+        var native = _automation.NativeAutomation;
+        native.AddFocusChangedEventHandler(Arrivals.Wanted(native), arrivals);
+        try
         {
-            Type('g');
-            WaitForFocus(e => InLog(e) && e.Properties.PositionInSet.ValueOrDefault == 1, "the newest line");
-            Send(VirtualKeyShort.DOWN);
-            Send(VirtualKeyShort.DOWN);
-            var size = WaitForFocus(e => InLog(e) && e.Properties.PositionInSet.ValueOrDefault == 3, "the third line").Properties.SizeOfSet.Value;
-            Send(VirtualKeyShort.ALT, VirtualKeyShort.KEY_Y);
-            for (var trick = 0; trick < 3; trick++)
+            void Reach(string how, params VirtualKeyShort[] keys)
             {
-                WaitForFocus(e => e.Parent?.Name == "Your hand", "the hand");
-                _heard.Clear();
-                Send(VirtualKeyShort.ENTER);
-                WaitToHear(t => t.Contains("Your turn", StringComparison.Ordinal), "the next turn");
-                Thread.Sleep(200);
-            }
-            if (round == 0)
-            {
-                // Left on the third line, which newer ones have pushed down.
-                for (var i = 0; i < 15 && !InLog(Focused()); i++) Send(VirtualKeyShort.TAB);
-                var left = WaitForFocus(InLog, "the log, by Tab").Properties;
-                Assert.Equal(3 + left.SizeOfSet.Value - size, left.PositionInSet.Value);
                 Send(VirtualKeyShort.ALT, VirtualKeyShort.KEY_Y);
                 WaitForFocus(e => e.Parent?.Name == "Your hand", "the hand");
-                Send(VirtualKeyShort.ALT, VirtualKeyShort.KEY_L);
-                Assert.Equal(left.PositionInSet.Value, WaitForFocus(InLog, "the log, by Alt+L").Properties.PositionInSet.Value);
-                Send(VirtualKeyShort.ALT, VirtualKeyShort.KEY_Y);
-                WaitForFocus(e => e.Parent?.Name == "Your hand", "the hand");
+                arrivals.Seen.Clear();
+                for (var i = 0; i < 15 && !InLog(Focused()); i++) Send(keys);
+                var line = WaitForFocus(InLog, "the log, by " + how);
+                var total = line.Properties.SizeOfSet.Value;
+                Assert.Equal((how, 3 + total - size), (how, line.Properties.PositionInSet.Value));
+                Thread.Sleep(300);
+                // The log is the only list with this many items.
+                Assert.Single(arrivals.Seen, a => a.Size == total);
             }
+            Reach("Tab", VirtualKeyShort.TAB);
+            Reach("Shift+Tab", VirtualKeyShort.SHIFT, VirtualKeyShort.TAB);
+            Reach("Alt+L", VirtualKeyShort.ALT, VirtualKeyShort.KEY_L);
+        }
+        finally
+        {
+            native.RemoveFocusChangedEventHandler(arrivals);
         }
     }
 
