@@ -39,6 +39,9 @@ These are in `web/` here and not in the live games yet:
   hand. "Cards played" adds what has gone by suit, the end of a hand adds the running scores, and
   the end of a game says who reached the target. This also corrects "Who is here", which called
   every person "you", and the queen of spades in "Cards played".
+- Spades and Euchre use the Windows app's wording in the same way.
+- Euchre files the last hand of a game under that game. A table that was saved between two games by
+  the old code skips one game number, and nothing else about it is wrong.
 
 ## The switch-over
 

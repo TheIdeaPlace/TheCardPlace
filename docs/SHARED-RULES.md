@@ -96,9 +96,10 @@ remaining differences, which are mostly wording, settings and bugs.
 
 - `web/euchre/js/words.js` holds its review sentences, status line and turn prompt, in the Windows
   app's wording. The web page adds its own key names to the prompt.
-- `SharedEuchreTests`, on Windows and iOS, play 32 games on the old and new engines together. They
-  match. "Cards played" counted the trick on the table twice in all three versions, so it was
-  corrected in the old ones too.
+- `SharedEuchreTests`, on Windows and iOS, play 32 games at Hard on the old and new engines together.
+  They match. Easy and Normal were compared once, JavaScript against C#, for
+  `rules-comparison/euchre.md`. "Cards played" counted the trick on the table twice in all three
+  versions, so it was corrected in the old ones too.
 - The apps start a new table for each game. `host.js` takes the games won, the game's number and the
   last dealer in `config.match`, apart from the settings, and a room never passes them on.
 - The view says how many hands have been played but not what was in them, to stay small. The apps

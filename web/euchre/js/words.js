@@ -131,10 +131,11 @@
 
   /* Only passes can be here: anything else ends the round. */
   function passed(v, round) {
-    var names = v.bidLog.filter(function (b) { return b.action === 'pass' && b.round === round; })
-      .map(function (b) { return seatName(v, b.player); });
+    var seats = v.bidLog.filter(function (b) { return b.action === 'pass' && b.round === round; })
+      .map(function (b) { return b.player; });
+    var names = seats.map(function (i) { return seatName(v, i); });
     if (!names.length) return 'Nobody has bid yet this round.';
-    return names.join(', ') + (names.length === 1 ? ' has passed.' : ' have passed.');
+    return names.join(', ') + (names.length === 1 ? G.vb(v, seats[0], ' has', ' have') : ' have') + ' passed.';
   }
 
   /* Trump, who made it, who is with whom and who is sitting out. */

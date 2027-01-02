@@ -411,5 +411,5 @@ public sealed class EuchreSession : GameSession<EuchreState, EuchreAction>
     }
 
     /// <summary>The engine's turn prompt, or the status when it has nothing to add.</summary>
-    private string Prompt => Rules.Say("prompt") is { Length: > 0 } p ? p : Status;
+    private string Prompt => Rules.Say("prompt") is { Length: > 0 } p ? p : IsBroken ? "" : Status;
 }

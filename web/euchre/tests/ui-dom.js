@@ -322,7 +322,11 @@ async function main() {
       check(pressed.length === 1, pressed.length + ' cards were selected to put back at once');
 
       discardTested = true;
+      T.resetSpeech();
       buttonStarting(win, 'Put back').click();
+      await sleep(T.SETTLE + 50);
+      check($(win, 'announcer').textContent.split('You put back the').length === 2,
+        'putting a card back should be said once: ' + $(win, 'announcer').textContent);
       check(cards(win).length === 5, 'the dealer still has ' + cards(win).length + ' cards after discarding');
       continue;
     }
