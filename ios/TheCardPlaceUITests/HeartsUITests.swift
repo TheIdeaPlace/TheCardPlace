@@ -40,7 +40,9 @@ final class HeartsUITests: XCTestCase {
                 return
             }
             if trick == 3 { app.attachScreenshot("hearts-trick", to: self) }
+            let name = card.label.components(separatedBy: ",")[0]
             card.tap()
+            app.assertPlayed(name, "trick \(trick)")
         }
 
         XCTAssert(app.buttons["Deal the next hand"].waitForExistence(timeout: 10), "the hand ends with a deal button")
