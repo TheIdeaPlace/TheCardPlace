@@ -57,6 +57,10 @@ These are in `web/` here and not in the live games yet:
 - In Euchre, Cribbage and Sheephead the card being read keeps focus while the others play. So that
   it isn't read out again after every play, a card in Euchre and Sheephead now says "not your turn
   yet" rather than naming who is to play. The heading and W still name them.
+- A held key is one press in every game. In the live Euchre, Cribbage and Sheephead, holding Enter, N
+  or a number can play several cards.
+- Enter on a card in Cribbage that can't be played yet says why. In the live game it does nothing.
+- In Euchre and Cribbage, going from the keyboard help to the rules stays at the rules.
 - Cards chosen to pass, bury, put back or throw stay chosen if an online table refuses the move.
 
 ## The switch-over
