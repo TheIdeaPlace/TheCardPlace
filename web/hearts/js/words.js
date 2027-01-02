@@ -70,9 +70,11 @@
 
   function pointsSoFar(v) {
     var holder = v.players.filter(function (p) { return p.hasQueen; })[0];
+    var onTable = v.trick.some(function (t) { return t.card.id === 'QS'; });
     return 'This hand: ' + v.players.map(function (p) {
       return p.name + ' ' + points(p.takenPoints);
     }).join(', ') + '.' + (holder ? ' ' + holder.name + ' has the queen of spades.'
+      : onTable ? ' The queen of spades is in this trick.'
       : ' The queen of spades has not been played.');
   }
 

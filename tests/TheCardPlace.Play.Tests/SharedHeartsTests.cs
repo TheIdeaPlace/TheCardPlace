@@ -90,6 +90,8 @@ public class SharedHeartsTests
             Assert.Equal(HeartsReview.LastTrick(old, viewer), shared.Say("lastTrick"));
             Assert.Equal(HeartsReview.Scores(old, viewer), shared.Say("scores"));
             Assert.Equal(HeartsReview.PointsSoFar(old, viewer), shared.Say("pointsSoFar"));
+            if (old.Trick.Any(t => t.Card == HeartsCards.QueenOfSpades))
+                Assert.EndsWith("The queen of spades is in this trick.", shared.Say("pointsSoFar"));
             Assert.Equal(HeartsReview.CardsPlayed(old, viewer), shared.Say("cardsPlayed"));
             Assert.Equal(HeartsReview.PlayOrder(old, viewer), shared.Say("playOrder"));
             Assert.Equal(HeartsReview.Who(old, viewer), shared.Say("who"));

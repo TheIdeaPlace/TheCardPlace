@@ -128,12 +128,12 @@
                 </ListView>
 
                 <Label DockPanel.Dock="Top" Content="Game _log, newest first" Target="{Binding ElementName=LogList}" Style="{StaticResource PanelLabel}" />
-                <v:QuietListBox x:Name="LogList" Style="{StaticResource QuietList}" ItemContainerStyle="{StaticResource TextItem}"
+                <v:QuietListBox x:Name="LogList" Style="{StaticResource QuietList}" ItemContainerStyle="{StaticResource LogItem}"
                          AutomationProperties.Name="Game log" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          GotKeyboardFocus="List_GotKeyboardFocus">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </v:QuietListBox>

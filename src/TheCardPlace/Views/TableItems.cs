@@ -50,6 +50,17 @@ public sealed class HandItem(string id) : Observable
     }
 }
 
+/// <summary>
+/// One line of the game log. A class rather than the text itself, and not a record: two lines with
+/// the same words are still two items. As plain text they were equal, so the list took the second
+/// for the first and gave it the first one's position.
+/// </summary>
+public sealed class LogLine(string text)
+{
+    public string Text { get; } = text;
+    public override string ToString() => Text;
+}
+
 public sealed class SeatItem(int seat) : Observable
 {
     private string _title = "", _detail = "", _name = "";

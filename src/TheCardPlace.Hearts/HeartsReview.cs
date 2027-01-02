@@ -74,7 +74,9 @@ public static class HeartsReview
         var q = state.Players.FirstOrDefault(p => p.HasQueen);
         var tail = q is not null
             ? $" {q.Name} has the queen of spades."
-            : " The queen of spades has not been played.";
+            : state.Trick.Any(t => t.Card == HeartsCards.QueenOfSpades)
+                ? " The queen of spades is in this trick."
+                : " The queen of spades has not been played.";
         return "This hand: " + string.Join(", ", parts) + "." + tail;
     }
 

@@ -206,4 +206,9 @@
     <Style x:Key="LineItem" TargetType="ListBoxItem" BasedOn="{StaticResource TextItem}">
         <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
     </Style>
+
+    <!-- A line of the game log, named by its text. -->
+    <Style x:Key="LogItem" TargetType="ListBoxItem" BasedOn="{StaticResource TextItem}">
+        <Setter Property="AutomationProperties.Name" Value="{Binding Text}" />
+    </Style>
 </ResourceDictionary>

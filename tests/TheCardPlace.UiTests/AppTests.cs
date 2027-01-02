@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using FlaUI.Core;
 using FlaUI.Core.AutomationElements;
@@ -25,7 +26,7 @@ public sealed partial class AppTests : IDisposable
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(8);
 
-    private readonly Application _app;
+    private Application _app;
     private readonly UIA3Automation _automation = new();
     private readonly ConcurrentQueue<string> _heard = new();
     private readonly string _settingsDir = Path.Combine(Path.GetTempPath(), "tcp-ui-" + Guid.NewGuid().ToString("N"));
@@ -34,17 +35,26 @@ public sealed partial class AppTests : IDisposable
     public AppTests()
     {
         Directory.CreateDirectory(_settingsDir);
-        // Immediate pace in every game, and a name, so speech is predictable.
+        Start("Immediate");
+    }
+
+    /// <summary>
+    /// Starts the app with a name, so speech is predictable, and the Immediate pace in every game
+    /// but Hearts, which plays at the pace given.
+    /// </summary>
+    [MemberNotNull(nameof(_app), nameof(_window))]
+    private void Start(string heartsPace)
+    {
         File.WriteAllText(Path.Combine(_settingsDir, "settings.json"), """
             {
               "PlayerName": "Kelly",
               "Games": {
-                "hearts": { "Pace": "Immediate" }, "spades": { "Pace": "Immediate" }, "euchre": { "Pace": "Immediate" },
+                "hearts": { "Pace": "HEARTS_PACE" }, "spades": { "Pace": "Immediate" }, "euchre": { "Pace": "Immediate" },
                 "cribbage": { "Pace": "Immediate" }, "sheephead": { "Pace": "Immediate" }
               },
               "LastGame": "hearts"
             }
-            """);
+            """.Replace("HEARTS_PACE", heartsPace, StringComparison.Ordinal));
         var start = new ProcessStartInfo(FindExe()) { UseShellExecute = false };
         start.Environment["TCP_SETTINGS_DIR"] = _settingsDir;
         _app = Application.Launch(start);
@@ -58,6 +68,7 @@ public sealed partial class AppTests : IDisposable
         catch
         {
             CloseApp();
+            _automation.Dispose();
             throw;
         }
     }
@@ -86,6 +97,7 @@ public sealed partial class AppTests : IDisposable
     public void Dispose()
     {
         CloseApp();
+        _automation.Dispose();
         try { Directory.Delete(_settingsDir, true); } catch (IOException) { }
     }
 
@@ -97,7 +109,6 @@ public sealed partial class AppTests : IDisposable
         }
         catch (ArgumentException) { }
         _app.Dispose();
-        _automation.Dispose();
     }
 
     private static string FindExe()
@@ -408,6 +419,95 @@ public sealed partial class AppTests : IDisposable
         var stray = landed.Where(l => !allowed.Any(t => l.StartsWith($"{t}|", StringComparison.Ordinal))).ToList();
         Assert.True(stray.Count == 0, "Focus landed on " + string.Join(" ; ", stray) + "\nAll: " + string.Join(" ; ", landed));
         Assert.Contains(landed, l => l.StartsWith($"{ControlType.ListItem}|", StringComparison.Ordinal));
+    }
+
+    /// <summary>Passes three cards, so the play begins.</summary>
+    private void PassThree()
+    {
+        WaitForFocus(e => e.Parent?.Name == "Your hand", "a card");
+        for (var i = 0; i < 3; i++) { Send(VirtualKeyShort.SPACE); Send(VirtualKeyShort.RIGHT); }
+        Send(VirtualKeyShort.TAB);
+        WaitForFocus(e => e.Name == "Pass 3 of 3", "the Pass button");
+        _heard.Clear();
+        Send(VirtualKeyShort.ENTER);
+    }
+
+    /// <summary>
+    /// When a turn moves focus to another card, the card it leaves must not be renamed first:
+    /// a screen reader reads the new name of whatever has focus, so "cannot be played" was heard
+    /// for the wrong card just before the right one. It takes a pace with time between the plays,
+    /// so that focus is resting on a card when the turn comes.
+    /// </summary>
+    [Fact]
+    public void A_turn_moves_focus_before_the_card_it_leaves_is_renamed()
+    {
+        CloseApp();
+        Start("Brisk");
+        StartGame("Hearts, four players", "Hearts");
+        static string Card(string name) => name.Split(',')[0];
+        var gate = new object();
+        var focused = "";
+        var renamed = 0;
+        var wrong = new List<string>();
+        using var focus = _automation.RegisterFocusChangedEvent(e =>
+        {
+            try { var n = Card(e.Name); lock (gate) focused = n; }
+            catch (COMException) { }
+        });
+        using var names = _window.RegisterPropertyChangedEvent(TreeScope.Subtree, (_, _, value) =>
+        {
+            if (value is not string name || !name.Contains("cannot be played", StringComparison.Ordinal)) return;
+            lock (gate)
+            {
+                renamed++;
+                if (Card(name) == focused) wrong.Add(name);
+            }
+        }, _automation.PropertyLibrary.Element.Name);
+        PassThree();
+        for (var trick = 0; trick < 12; trick++)
+        {
+            WaitToHear(t => t.Contains("Your turn", StringComparison.Ordinal), "the turn");
+            Thread.Sleep(300);
+            _heard.Clear();
+            // Focus is on a card that can be played, and it says so.
+            var f = WaitForFocus(e => e.Parent?.Name == "Your hand", "the hand");
+            Assert.DoesNotContain("cannot be played", f.Name, StringComparison.Ordinal);
+            Send(VirtualKeyShort.ENTER);
+        }
+        lock (gate)
+        {
+            Assert.True(renamed > 0, "no card was ever marked, so this proved nothing");
+            Assert.True(wrong.Count == 0, "Renamed while it had focus: " + string.Join(" ; ", wrong));
+        }
+    }
+
+    /// <summary>Lines with the same words are separate items, each with its own place in the log.</summary>
+    [Fact]
+    public void Every_line_of_the_log_has_its_own_position()
+    {
+        StartGame("Hearts, four players", "Hearts");
+        PassThree();
+        for (var trick = 0; trick < 10; trick++)
+        {
+            WaitToHear(t => t.Contains("Your turn", StringComparison.Ordinal), "the turn");
+            _heard.Clear();
+            WaitForFocus(e => e.Parent?.Name == "Your hand", "the hand");
+            Send(VirtualKeyShort.ENTER);
+        }
+        WaitToHear(t => t.Contains("Your turn", StringComparison.Ordinal), "the turn");
+        Type('g');
+        var line = WaitForFocus(e => e.Parent?.Name == "Game log", "the log");
+        var size = line.Properties.SizeOfSet.Value;
+        var seen = new List<string>();
+        for (var i = 1; i <= size; i++)
+        {
+            line = WaitForFocus(e => e.Parent?.Name == "Game log", "the log");
+            Assert.NotEqual(string.Empty, line.Name);
+            Assert.Equal((i, line.Name), (line.Properties.PositionInSet.Value, line.Name));
+            seen.Add(line.Name);
+            Send(VirtualKeyShort.DOWN);
+        }
+        Assert.True(seen.Distinct().Count() < seen.Count, "no line was repeated, so this proved nothing");
     }
 
     [Fact]

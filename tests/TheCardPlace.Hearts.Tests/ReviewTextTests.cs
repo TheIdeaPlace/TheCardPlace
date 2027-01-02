@@ -66,6 +66,8 @@ public class ReviewTextTests
         s.Players[2].Taken = [];
         Assert.Equal("This hand: North 2 points, East 0 points, South 0 points, West 1 point. The queen of spades has not been played.",
                      HeartsReview.PointsSoFar(s, 0));
+        s.Trick.Add(new HeartsTrickPlay(2, C("QS")));
+        Assert.EndsWith("The queen of spades is in this trick.", HeartsReview.PointsSoFar(s, 0));
     }
 
     [Fact]

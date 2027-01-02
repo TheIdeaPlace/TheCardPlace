@@ -26,7 +26,7 @@ public partial class GameView : UserControl
     private readonly MainWindow _window;
     private readonly ObservableCollection<HandItem> _hand = [];
     private readonly ObservableCollection<SeatItem> _seats = [];
-    private readonly ObservableCollection<string> _log = [];
+    private readonly ObservableCollection<LogLine> _log = [];
     private readonly Dictionary<string, FrameworkElement> _secondary = [];
     private string _scoreShape = "", _historyShape = "";
     private bool _refreshQueued;
@@ -47,12 +47,12 @@ public partial class GameView : UserControl
         PreviewKeyDown += View_PreviewKeyDown;
         PreviewTextInput += View_PreviewTextInput;
         session.Changed += QueueRefresh;
-        // A turn's focus move waits for the redraw that goes with it, and runs inside it, after
-        // the hand and before the controls: the main button is renamed ("Play a card") only once
-        // focus has left it, so the rename isn't read out on the way to the cards.
+        // A turn's focus move waits for the redraw that goes with it, and runs inside it, before
+        // the other cards and the controls are renamed: "cannot be played" and "Play a card" land
+        // only once focus has left, so neither is read out on the way to the card.
         session.FocusCardRequested += id =>
         {
-            _pendingFocus = () => FocusCard(id);
+            _pendingFocus = () => FocusUpdated(id);
             _pendingCard = id;
             QueueRefresh();
         };
@@ -134,10 +134,9 @@ public partial class GameView : UserControl
             FocusChoices();
             focus = null;
         }
-        RefreshHand();
+        RefreshHand(focus);
         RefreshSeats();
         _pendingCard = null;
-        focus?.Invoke();
         RefreshControls();
         RefreshTable(ScoresList, ScoresGrid, Session.Scores, ref _scoreShape, _scores);
         ScoresLabel.Content = "_" + Session.Scores.Title.Replace("_", "__");
@@ -166,7 +165,11 @@ public partial class GameView : UserControl
         return i < 0 ? t : t.Insert(i, "_");
     }
 
-    private void RefreshHand()
+    /// <summary>
+    /// Brings the hand up to date. <paramref name="focus"/> is the turn's focus move: it runs once
+    /// the cards are in place and before they are renamed for the turn.
+    /// </summary>
+    private void RefreshHand(Action? focus)
     {
         var cards = Session.Hand;
         var keep = new HashSet<string>(cards.Select(c => c.Id));
@@ -185,7 +188,7 @@ public partial class GameView : UserControl
                        ?? _hand.Take(gone).LastOrDefault(h => keep.Contains(h.Id));
             if (next is not null)
             {
-                FocusCard(next.Id);
+                FocusUpdated(next.Id);
             }
             else if (cards.Count > 0)
             {
@@ -200,6 +203,7 @@ public partial class GameView : UserControl
                 }
                 FocusCard(_pendingCard is { } id && keep.Contains(id) ? id : cards[0].Id);
                 for (var i = old - 1; i >= 0; i--) _hand.RemoveAt(i);
+                focus?.Invoke();
                 return;
             }
             else
@@ -218,6 +222,7 @@ public partial class GameView : UserControl
         var focused = HandList.IsKeyboardFocusWithin && Keyboard.FocusedElement is ListBoxItem { DataContext: HandItem fi } ? fi.Id : null;
         ListOrder.InOrder(cards.Select(c => c.Id).ToList(), () => _hand.Count, i => _hand[i].Id,
             _hand.Move, (i, id) => _hand.Insert(i, new HandItem(id)), focused);
+        focus?.Invoke();
         for (var i = 0; i < cards.Count; i++) _hand[i].Update(cards[i]);
     }
 
@@ -380,7 +385,7 @@ public partial class GameView : UserControl
             _log.Clear();
         }
         var fresh = log.Count - _log.Count;
-        for (var i = fresh - 1; i >= 0; i--) _log.Insert(0, log[i]);
+        for (var i = fresh - 1; i >= 0; i--) _log.Insert(0, new LogLine(log[i]));
     }
 
     // ---- focus ----
@@ -419,6 +424,17 @@ public partial class GameView : UserControl
         HandList.SelectedItem = item;
         HandList.UpdateLayout();
         if (HandList.ItemContainerGenerator.ContainerFromItem(item) is ListBoxItem c) c.Focus();
+    }
+
+    /// <summary>
+    /// Focuses a card under its new name, so what is read is how the card stands now and not how
+    /// it stood before this redraw.
+    /// </summary>
+    private void FocusUpdated(string id)
+    {
+        if (_hand.FirstOrDefault(h => h.Id == id) is { } item && Session.Hand.FirstOrDefault(c => c.Id == id) is { } card)
+            item.Update(card);
+        FocusCard(id);
     }
 
     private static void FocusList(ListBox list)
