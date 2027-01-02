@@ -658,7 +658,7 @@ async function playHands(players, howMany) {
         }
         // a blocked card must explain itself and refuse to be played
         const blocked = all.find(c => c.getAttribute('aria-disabled') === 'true');
-        check(/cannot be played, You must follow/.test(blocked.getAttribute('aria-label')),
+        check(/cannot be played, you must follow/.test(blocked.getAttribute('aria-label')),
           'blocked card lacks a reason: ' + blocked.getAttribute('aria-label'));
         const before = all.length;
         blocked.click();

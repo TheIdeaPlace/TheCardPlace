@@ -139,7 +139,7 @@
     state.phase = 'pick';
     state.leader = (state.dealer + 1) % n;
     state.turn = state.leader;
-    ev(state, 'info', 'Hand ' + state.handNumber + '. ' + nameOf(state, state.dealer) + vb(state, state.dealer, ' deals.', ' deal.'));
+    ev(state, 'deal', 'Hand ' + state.handNumber + '. ' + nameOf(state, state.dealer) + vb(state, state.dealer, ' deals.', ' deal.'));
     return state;
   }
 
@@ -233,6 +233,12 @@
 
   function nameOf(state, i) { return state.players[i].name; }
 
+  /* "a, b and c" */
+  function list(items) {
+    if (items.length < 2) return items.join('');
+    return items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1];
+  }
+
   /* Keeps messages grammatical when the player has left their name as "You". */
   function vb(state, i, third, second) {
     return state.players[i].name.toLowerCase() === 'you' ? second : third;
@@ -251,6 +257,7 @@
     pl.hand = state.blind.concat(C.sortHand(pl.hand));
     state.pickLog.push({ player: p, action: 'pick' });
     ev(state, 'pick', nameOf(state, p) + vb(state, p, ' picks', ' pick') + ' up the blind (' + d.blind + ' cards).');
+    evTo(state, p, 'you', 'From the blind: ' + state.blind.map(C.name).join(', ') + '.');
     state.blind = [];
     state.phase = 'bury';
     state.turn = p;
@@ -343,6 +350,8 @@
     pl.hand = C.sortHand(pl.hand);   // back to normal order now the choice is made
     state.pickedUp = [];
     ev(state, 'bury', nameOf(state, state.picker) + vb(state, state.picker, ' buries ', ' bury ') + d.blind + ' cards.');
+    var pts = C.sumPoints(chosen);
+    evTo(state, p, 'you', 'You buried ' + pts + (pts === 1 ? ' point.' : ' points.'));
 
     assignPartner(state);
     computeDoublers(state);
@@ -391,7 +400,7 @@
     // And what only the picker is told. Unconditional now: it is addressed to
     // the picker's seat rather than emitted when the picker happens to be human,
     // because online that condition is true for everyone.
-    evTo(state, picker, 'info', state.alone
+    evTo(state, picker, 'you', state.alone
       ? 'You have the Jack of Diamonds yourself, so you are playing alone — nobody else knows that yet.'
       : 'Somebody else holds it and is your secret partner.');
   }
@@ -423,7 +432,7 @@
         var hand = state.players[i].hand;
         if (hasCard(hand, pair.cards[0]) && hasCard(hand, pair.cards[1])) {
           state.doublers.push({ kind: pair.kind, player: i, text: pair.text });
-          evTo(state, i, 'info', 'You hold ' + pair.text + ', so this hand counts double.');
+          evTo(state, i, 'you', 'You hold ' + pair.text + ', so this hand counts double.');
           break;   // a pair can only sit in one hand
         }
       }
@@ -442,12 +451,12 @@
   }
 
   function doublerText(state) {
-    var list = doublerList(state);
-    if (!list.length) return '';
-    var bits = list.map(function (dbl) {
+    var doubled = doublerList(state);
+    if (!doubled.length) return '';
+    var bits = doubled.map(function (dbl) {
       return dbl.player >= 0 ? nameOf(state, dbl.player) + ' held ' + dbl.text : dbl.text;
     });
-    return ' Doubled by ' + bits.join(' and ') + ', so the hand is worth ' +
+    return ' Doubled by ' + list(bits) + ', so the hand is worth ' +
       doublerFactor(state) + ' times.';
   }
 
@@ -467,12 +476,11 @@
     return false;
   }
 
-  /* Why a card cannot be played right now, phrased for a person. */
+  /* Why a card cannot be played right now, in words that follow "because". */
   function illegalReason(state, p, cardId) {
     if (state.trick.length === 0) return '';
     var led = C.effSuit(state.trick[0].card);
-    var what = led === 'T' ? 'trump' : C.SUIT_NAME[led];
-    return 'You must follow ' + what + '.';
+    return 'you must follow ' + (led === 'T' ? 'trump' : C.SUIT_NAME[led].toLowerCase());
   }
 
   function trickWinnerIndex(plays) {
@@ -696,6 +704,7 @@
 
     return {
       leaster: true,
+      label: 'leaster',
       winners: [best],
       deltas: deltas,
       factor: lf,
@@ -795,6 +804,7 @@
 
     return {
       leaster: false,
+      winners: state.players.map(function (p) { return p.index; }).filter(function (i) { return isOpp[i] !== pickerWins; }),
       pickerPts: pickerPts,
       oppPts: oppPts,
       buriedPts: buriedPts,
@@ -808,6 +818,31 @@
   }
 
   /* ---------------- queries used by the UI and the AI ---------------- */
+
+  function holdsPartnerCard(v, seat) { return hasCard(v.players[seat].hand, PARTNER_CARD); }
+
+  /* What the Jack of Diamonds means for the seat holding it. */
+  function partnerCardMeaning(v, seat) {
+    return 'the partner card' + (v.picker < 0 ? ''
+      : v.picker === seat ? ', so you are playing alone' : ', so you are the picker\'s partner');
+  }
+
+  /* The roles seat i may be shown as, to `seat`. Takes a view, where who the
+   * partner is stays out until everybody knows. A partner knows before that,
+   * from their own hand. */
+  function roleTags(v, i, seat) {
+    var roles = [];
+    if (i === v.dealer) roles.push('dealer');
+    if (i === v.picker) {
+      roles.push('picker');
+      if (v.alone && (v.partnerRevealed || i === seat)) roles.push('alone');
+    } else if (!v.isLeaster && v.picker >= 0 && DEAL[v.players.length].partner &&
+        (v.partnerRevealed ? v.partner === i : v.phase === 'play' && i === seat && holdsPartnerCard(v, i))) {
+      roles.push('partner');
+    }
+    if (v.isLeaster) roles.push('leaster');
+    return roles;
+  }
 
   function teamOf(state, p) {
     if (state.isLeaster) return 'solo';
@@ -1053,6 +1088,30 @@
     if (state.phase === 'handOver' || state.phase === 'idle') return -1;
     return state.phase === 'bury' ? state.picker : state.turn;
   }
+
+  /* A card somebody asked for, named so a refusal can say which. */
+  function asked(id) {
+    var card = typeof id === 'string' ? C.get(id) : null;
+    return card && card.id === id ? 'the ' + C.name(card) : '';
+  }
+
+  /* Why this seat can't use a card it named, or '' when it holds it. */
+  function notHeld(state, seat, id) {
+    if (!asked(id)) return 'that is not a card';
+    return hasCard(state.players[seat].hand, id) ? '' : 'you do not hold ' + asked(id);
+  }
+
+  function whyNotBury(state, seat, cards) {
+    var want = DEAL[state.config.numPlayers].blind;
+    if (cards.length !== want) return 'bury exactly ' + want + ' cards';
+    for (var i = 0; i < cards.length; i++) {
+      if (asked(cards[i]) && cards.indexOf(cards[i]) < i) return asked(cards[i]) + ' was named twice';
+      var why = notHeld(state, seat, cards[i]);
+      if (why) return why;
+    }
+    return '';
+  }
+
   function applyAction(state, seat, action) {
     if (!state || !state.players) return { ok: false, reason: 'no game in progress' };
     if (!action || typeof action !== 'object') return { ok: false, reason: 'malformed action' };
@@ -1061,25 +1120,27 @@
     // Seat has to be a real index before anything indexes players[] with it.
     if (typeof seat !== 'number' || seat !== Math.floor(seat) ||
         seat < 0 || seat >= state.players.length) {
-      return { ok: false, reason: 'not a seat at this table' };
+      return { ok: false, reason: 'that is not a seat at this table' };
     }
 
     try {
       switch (action.type) {
         case 'pick':
-          if (state.phase !== 'pick') return { ok: false, reason: 'not the picking phase' };
-          if (state.turn !== seat) return { ok: false, reason: 'not your turn' };
+          if (state.phase !== 'pick') return { ok: false, reason: 'it is not the picking round' };
+          if (state.turn !== seat) return { ok: false, reason: 'it is not your turn' };
           return doPick(state, seat) ? { ok: true } : { ok: false, reason: 'could not pick' };
 
         case 'pass':
-          if (state.phase !== 'pick') return { ok: false, reason: 'not the picking phase' };
-          if (state.turn !== seat) return { ok: false, reason: 'not your turn' };
+          if (state.phase !== 'pick') return { ok: false, reason: 'it is not the picking round' };
+          if (state.turn !== seat) return { ok: false, reason: 'it is not your turn' };
           return doPass(state, seat) ? { ok: true } : { ok: false, reason: 'could not pass' };
 
         case 'bury':
-          if (state.phase !== 'bury') return { ok: false, reason: 'nothing to bury' };
+          if (state.phase !== 'bury') return { ok: false, reason: 'there is nothing to bury' };
           if (state.picker !== seat) return { ok: false, reason: 'only the picker buries' };
           if (!Array.isArray(action.cards)) return { ok: false, reason: 'no cards given' };
+          var cannot = whyNotBury(state, seat, action.cards);
+          if (cannot) return { ok: false, reason: cannot };
           return doBury(state, seat, action.cards)
             ? { ok: true } : { ok: false, reason: 'those cards could not be buried' };
 
@@ -1115,12 +1176,12 @@
           return newHand(state) ? { ok: true } : { ok: false, reason: 'could not deal' };
 
         case 'play':
-          if (state.phase !== 'play') return { ok: false, reason: 'not the playing phase' };
-          if (state.turn !== seat) return { ok: false, reason: 'not your turn' };
+          if (state.phase !== 'play') return { ok: false, reason: 'it is not time to play a card' };
+          if (state.turn !== seat) return { ok: false, reason: 'it is not your turn' };
           if (typeof action.card !== 'string') return { ok: false, reason: 'no card given' };
-          if (!isLegal(state, seat, action.card)) {
-            return { ok: false, reason: illegalReason(state, seat, action.card) || 'that card cannot be played' };
-          }
+          var missing = notHeld(state, seat, action.card);
+          if (missing) return { ok: false, reason: missing };
+          if (!isLegal(state, seat, action.card)) return { ok: false, reason: illegalReason(state, seat, action.card) };
           return doPlay(state, seat, action.card)
             ? { ok: true } : { ok: false, reason: 'that card could not be played' };
       }
@@ -1179,6 +1240,10 @@
     illegalReason: illegalReason,
     trickWinnerIndex: trickWinnerIndex,
     teamOf: teamOf,
+    roleTags: roleTags,
+    holdsPartnerCard: holdsPartnerCard,
+    partnerCardMeaning: partnerCardMeaning,
+    list: list,
     allyProb: allyProb,
     handSizeFor: handSizeFor,
     transcript: transcript,

@@ -203,8 +203,10 @@
      * scoring. The factor is withheld with them: a hand visibly worth double
      * tells the table a pair exists and roughly where, which is most of the
      * secret. Each holder is told privately at the time, through an event
-     * addressed to their seat. */
-    view.doublers = over ? JSON.parse(JSON.stringify(state.doublers)) : [];
+     * addressed to their seat, and sees their own here. */
+    view.doublers = JSON.parse(JSON.stringify(state.doublers.filter(function (d) {
+      return over || d.player === seat;
+    })));
 
     /* The deal, including the blind, at hand end only. This is the single most
      * dangerous field in the state — a snapshot of every hand as dealt, which
