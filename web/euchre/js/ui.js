@@ -562,6 +562,8 @@
   /* The main loop: render, then either hand control to the player or let a
    * computer seat act after the configured pause. */
   function tick() {
+    /* Never two at once: the second would play the player's own card. */
+    clearTimeout(timer);
     render();
     var fresh = newMoment();
 

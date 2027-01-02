@@ -422,6 +422,29 @@ async function stalled(browser, autofocus) {
     saw('the pace changed at Continue');
     await page.close();
   }
+
+  /* To waiting and back while a computer player is about to move. */
+  if (/hearts|spades/.test(game)) return;
+  page = await open(browser, autofocus, [], { seed: 7 });
+  await toThePlay(page);
+  await page.evaluate(() => { T.slow = true; });
+  for (let i = 0; i < 6; i++) {
+    const did = await press(page, false);
+    now = await until(page, n => n.moment !== did.was.moment, 'our card to land');
+    if (!now.mine && !now.over) break;
+    now = await until(page, ours, 'our turn');
+  }
+  check(!now.mine && !now.over, 'no computer player was about to move');
+  await setting(page, 'opt-pace', '-1');
+  await sleep(200);
+  await setting(page, 'opt-pace', '900');
+  const before = now.cards;
+  await until(page, ours, 'our turn after the pace went to waiting and back');
+  await sleep(1300);
+  now = await look(page);
+  check(now.cards === before, 'the pace went to waiting and back, and our hand went from ' + before + ' to ' + now.cards);
+  saw('the pace changed and changed back');
+  await page.close();
 }
 
 /* Cards chosen, and the connection gone until the next hand. */
@@ -649,7 +672,7 @@ const MUST = ['moved on after play', 'the next card', 'a card that waits', 'told
   'the end of the log', 'a table not made', 'in from the lobby to our turn', 'keys that repeat',
   'a computer player failed', 'left at the log', 'left at the toolbar', 'left at nothing, by clicking',
   'a card refused', 'the table sent again', 'a move never answered']
-  .concat(/hearts|spades/.test(game) ? [] : ['a control went behind a dialog', 'the pace changed at Continue'])
+  .concat(/hearts|spades/.test(game) ? [] : ['a control went behind a dialog', 'the pace changed at Continue', 'the pace changed and changed back'])
   .concat(game === 'hearts' ? ['moved on after passing', 'a selection cleared'] : [])
   .concat(game === 'spades' ? ['moved on after bidding'] : [])
   .concat(game === 'euchre' ? ['moved on after bid1', 'moved on after bid2'] : [])

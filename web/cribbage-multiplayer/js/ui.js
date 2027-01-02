@@ -544,6 +544,8 @@
   }
 
   function tick() {
+    /* Never two at once: the second would play the player's own card. */
+    clearTimeout(timer);
     render();
     var fresh = newMoment();
 
