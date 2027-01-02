@@ -218,8 +218,8 @@ final class SharedHeartsTests: XCTestCase {
         XCTAssertNotEqual(try deal(), try deal())
     }
 
-    /// A phone has no just-in-time compiler for this, so CI also runs it with that turned off. The
-    /// limits are loose: they catch a move somebody would have to wait for, not a slow machine.
+    /// The limits are loose: they catch a move somebody would have to wait for, not a slow machine.
+    /// A phone has no just-in-time compiler for this, so it still has to be timed on one.
     func testAMoveTakesNoTimeAnybodyWouldNotice() throws {
         let clock = ContinuousClock()
         var table: SharedHeartsTable!
