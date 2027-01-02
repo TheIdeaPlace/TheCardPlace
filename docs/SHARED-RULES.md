@@ -5,8 +5,8 @@ game's `web/<game>/js/`) is the one copy of the rules, the computer players and 
 see. Windows and iOS run those files instead of their own C# and Swift versions. Screens, focus,
 speech, pace, storage and networking stay native.
 
-**Status:** Hearts on Windows uses them. Every other game, and Hearts on iOS, still uses its own
-engine, which stays until its replacement has passed on that platform.
+**Status:** Hearts on Windows and iOS uses them. The other four games still use their own engines,
+which stay until their replacements have passed on each platform.
 
 ## Why JavaScript
 
@@ -78,6 +78,9 @@ remaining differences, which are mostly wording, settings and bugs.
 - A computer move takes about 1 ms on a desktop PC. The first table in the packaged program took
   0.6 to 0.85 seconds, so the app warms the rules up in the background once its window is open.
 - After a fault the table stops, says so, and offers a new game.
+- On iOS, `ios/CardGamesKit/Sources/SharedHearts` does the same job, and its `SharedHeartsTests`
+  make the same 40-game comparison with the Swift rules. The app carries the scripts in `rules/`,
+  copied from `web/` by `ios/project.yml` when it is built.
 
 ## Moving a game over
 

@@ -58,14 +58,20 @@ final class SharedHeartsTests: XCTestCase {
         var dice = RandomSource(seed: seed &+ 1000)
         let now = try SharedHeartsTable(config: config, scripts: web, viewer: viewer, random: SameDeal(seed: seed).next)
         let game = "seed \(seed), seat \(viewer)"
+        // The shared rules say more at the end of a hand, so that line is made here from the old scores.
+        var hands: [String] = []
 
         func both(_ seat: Int, _ action: HeartsAction) {
             let a = HeartsGame.applyAction(&old, seat: seat, action: action, rng: &oldRng)
             XCTAssertEqual(a, now.apply(seat: seat, action), "\(game): \(action)")
+            if let h = old.history.last, old.history.count > hands.count {
+                func each(_ n: [Int]) -> String { Prose.list(zip(config.names, n).map { "\($0) \($1)" }) }
+                hands.append("Hand \(h.deal) over. This hand, \(each(h.points)). Scores, \(each(h.scores)).")
+            }
         }
 
         func compare() throws {
-            XCTAssertEqual(lines(old, viewer), lines(now.state, viewer), game)
+            XCTAssertEqual(lines(old, viewer, hands: hands), lines(now.state, viewer), game)
             XCTAssertEqual(HeartsReview.status(old, seat: viewer), now.status, game)
             XCTAssertEqual(HeartsReview.hand(old, seat: viewer), try now.say("hand"), game)
             // The shared sentence says "Clubs were led".
@@ -140,11 +146,13 @@ final class SharedHeartsTests: XCTestCase {
         return now.state
     }
 
-    /// What a seat heard. The shared rules say more at the end of a hand: the running scores, and
-    /// who reached the target. Those lines are checked by their own test.
-    private func lines(_ s: HeartsState, _ seat: Int) -> [String] {
-        s.log.events(for: seat).filter { !$0.text.hasSuffix("so the game is over.") }.map {
-            $0.kind == .hand ? "\($0.kind) " + $0.text.prefix { $0 != "." } : "\($0.kind) \($0.text)"
+    /// What a seat heard, with the old rules' end of each hand replaced by `hands`. The line about
+    /// reaching the target is new, and has its own test.
+    private func lines(_ s: HeartsState, _ seat: Int, hands: [String]? = nil) -> [String] {
+        var hands = hands
+        return s.log.events(for: seat).filter { !$0.text.hasSuffix("so the game is over.") }.map {
+            let text = $0.kind == .hand ? hands?.removeFirst() ?? $0.text : $0.text
+            return "\($0.kind) \(text)"
         }
     }
 
@@ -162,21 +170,43 @@ final class SharedHeartsTests: XCTestCase {
         XCTAssertTrue(said.contains("\(reached) reached 1, so the game is over."), "\(said.suffix(4))")
     }
 
-    /// Scoring a trick fails inside the rules, or the answer after a move can't be read.
-    func testAFaultIsReported() throws {
-        for sabotage in ["SH.Cards.beats = function () { throw new Error('broken on purpose'); };",
-                         "SH.View.forSeat = function () { throw new Error('broken on purpose'); };"] {
-            let table = try SharedHeartsTable(config: HeartsConfig(), scripts: web)
-            XCTAssertTrue(table.apply(seat: 0, .start).ok)
-            _ = table.rules.context.evaluateScript(sabotage)
-            var result = ActionResult.ok
-            for _ in 0..<8 where result.ok {
-                guard let seat = table.seatToAct, let move = try table.decide(seat: seat) else { break }
-                result = table.apply(seat: seat, move)
-            }
-            XCTAssertTrue(result.fault, sabotage)
-            XCTAssertTrue(result.reason?.contains("broken on purpose") == true, result.reason ?? "no reason")
+    /// Plays until three cards are on the table, and answers with the move that finishes the trick.
+    private func aTrickShortOfOneCard() throws -> (table: SharedHeartsTable, seat: Int, last: HeartsAction) {
+        let table = try SharedHeartsTable(config: HeartsConfig(), scripts: web)
+        XCTAssertTrue(table.apply(seat: 0, .start).ok)
+        while true {
+            let seat = try XCTUnwrap(table.seatToAct)
+            let move = try XCTUnwrap(table.decide(seat: seat))
+            if table.state.trick.count == 3 { return (table, seat, move) }
+            XCTAssertTrue(table.apply(seat: seat, move).ok)
         }
+    }
+
+    private func breakOnPurpose(_ table: SharedHeartsTable, _ function: String) {
+        _ = table.rules.context.evaluateScript("SH.\(function) = function () { throw new Error('broken on purpose'); };")
+    }
+
+    func testAFaultInsideTheRulesIsReported() throws {
+        let (table, seat, last) = try aTrickShortOfOneCard()
+        breakOnPurpose(table, "Cards.beats")
+        let result = table.apply(seat: seat, last)
+        XCTAssertTrue(result.fault)
+        XCTAssertEqual(result.reason, "the game hit a fault and cannot continue")
+    }
+
+    func testAnAnswerThatCantBeReadIsAFault() throws {
+        let (table, seat, last) = try aTrickShortOfOneCard()
+        breakOnPurpose(table, "View.forSeat")
+        let result = table.apply(seat: seat, last)
+        XCTAssertTrue(result.fault)
+        XCTAssertTrue(result.reason?.contains("broken on purpose") == true, result.reason ?? "no reason")
+        XCTAssertEqual(table.state.trick.count, 3, "nothing half read was kept")
+    }
+
+    func testABrokenComputerPlayerThrows() throws {
+        let (table, seat, _) = try aTrickShortOfOneCard()
+        breakOnPurpose(table, "AI.decide")
+        XCTAssertThrowsError(try table.decide(seat: seat))
     }
 
     func testTwoGamesGetDifferentCards() throws {

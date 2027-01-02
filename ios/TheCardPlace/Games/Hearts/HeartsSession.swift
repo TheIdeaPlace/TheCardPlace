@@ -193,7 +193,8 @@ final class HeartsSession: GameSession {
         do {
             return try table.say(which)
         } catch {
-            fault("\(error)")
+            // The menu speaks what this answers with.
+            fault("\(error)", speak: false)
             return Self.brokenText
         }
     }
@@ -284,12 +285,16 @@ final class HeartsSession: GameSession {
 
     /// The table can't be trusted any more. Stop, say so, and offer a new game,
     /// rather than wait for a move that will never come.
-    private func fault(_ cause: String) {
+    private func fault(_ cause: String, speak: Bool = true) {
+        botTask?.cancel()
+        gate.cancel()
         table = nil
         selected = []
         status = Self.brokenText
         write("Fault: \(cause)")
-        announcer.error(Self.brokenText)
+        // Nothing is said after it. The log has what was still waiting.
+        announcer.clear()
+        if speak { announcer.error(Self.brokenText) }
     }
 
     /// One move through the rules, for any seat.
@@ -352,7 +357,10 @@ final class HeartsSession: GameSession {
             }
             let action: HeartsAction
             do {
-                guard let chosen = try table?.decide(seat: seat) else { break }
+                guard let chosen = try table?.decide(seat: seat) else {
+                    fault("the computer could not find a move")
+                    break
+                }
                 action = chosen
             } catch {
                 fault("\(error)")
@@ -369,7 +377,6 @@ final class HeartsSession: GameSession {
                 drain(batch: false)
             }
         }
-        // After a fault, the last thing said should be the fault. The log has the rest.
         guard table != nil else { return }
         if !held.isEmpty { announcer.say(batch: held) }
         turnCameToMe()
