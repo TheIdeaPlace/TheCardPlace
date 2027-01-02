@@ -23,7 +23,12 @@ public sealed class SingleThread : SynchronizationContext, IDisposable
         _thread.Start();
     }
 
-    public override void Post(SendOrPostCallback d, object? state) => _queue.Add((d, state));
+    /// <summary>A table can still be playing on its timer when a test ends. Its next play is dropped, as a closed window drops it.</summary>
+    public override void Post(SendOrPostCallback d, object? state)
+    {
+        try { _queue.Add((d, state)); }
+        catch (InvalidOperationException) when (_queue.IsAddingCompleted) { }
+    }
 
     /// <summary>Runs work on the thread and waits for it, including anything it awaits.</summary>
     public T Run<T>(Func<T> work)
