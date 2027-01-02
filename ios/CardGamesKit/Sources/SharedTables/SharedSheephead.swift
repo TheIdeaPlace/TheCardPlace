@@ -111,8 +111,8 @@ public enum SharedSheephead: SharedGame {
             SheepheadDeal(hands: try d.hands.map { try $0.map(Wire.card) }, blind: try d.blind.map(Wire.card))
         }
         s.result = v.result.map { r in
-            SheepheadResult(leaster: r.leaster, pickerPoints: r.pickerPts, opponentPoints: r.oppPts, buriedPoints: r.buriedPts,
-                            pickerWins: r.pickerWins, multiplier: r.mult ?? 1, factor: r.factor, label: r.label,
+            SheepheadResult(leaster: r.leaster, pickerPoints: r.pickerPts ?? 0, opponentPoints: r.oppPts ?? 0,
+                            buriedPoints: r.buriedPts ?? 0, pickerWins: r.pickerWins ?? false, multiplier: r.mult ?? 1, factor: r.factor, label: r.label,
                             deltas: r.deltas, winners: r.winners, summary: r.summary)
         }
         keep(&s, from: v)
@@ -190,10 +190,11 @@ public enum SharedSheephead: SharedGame {
             let leaster: Bool
             let label: String
             let winners: [Int]
-            let pickerPts: Int
-            let oppPts: Int
-            let buriedPts: Int
-            let pickerWins: Bool
+            // A leaster has no picker, so it has none of these.
+            let pickerPts: Int?
+            let oppPts: Int?
+            let buriedPts: Int?
+            let pickerWins: Bool?
             let mult: Int?
             let factor: Int
             let deltas: [Int]
