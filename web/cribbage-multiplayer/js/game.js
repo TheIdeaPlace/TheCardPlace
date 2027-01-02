@@ -417,7 +417,7 @@
     ev(state, 'deal', 'Hand ' + state.handNumber + '. ' + nameOf(state, state.dealer) +
       vb(state, state.dealer, ' deals', ' deal') + ', so it is ' +
       poss(state, state.dealer) + ' crib. Both players throw two cards to it.',
-      { textPlain: 'Hand ' + state.handNumber + '. ' + nameOf(state, state.dealer) + ' deals.' });
+      { textPlain: 'Hand ' + state.handNumber + '. ' + nameOf(state, state.dealer) + vb(state, state.dealer, ' deals', ' deal') + '.' });
 
     for (var q = 0; q < SEATS; q++) {
       var sorted = C.sortHand(state.players[q].hand);

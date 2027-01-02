@@ -1,9 +1,10 @@
 import SwiftUI
 import CardCore
 import CribbageEngine
+import SharedTables
 
-/// One game of cribbage, from the person's chair. Owns the engine state, runs
-/// the computer player at the chosen pace, and turns every event into an
+/// One game of cribbage, from the person's chair, on the shared rules. Runs the
+/// computer player at the chosen pace, and turns every event into an
 /// announcement and a log line.
 ///
 /// During the play a card says what it is and, on your turn, whether it can
@@ -14,8 +15,12 @@ import CribbageEngine
 final class CribbageSession: GameSession {
     static let me = 0
 
+    /// What this seat may see of the table, brought up to date after every move.
     private(set) var state: CribbageState
-    private var rng = RandomSource()
+    private(set) var status = ""
+    private var lastCount = ""
+    /// The rules' own table. Nil once it has broken, until a new game.
+    private var table: SharedCribbageTable?
     let announcer = Announcer()
     let gate = PaceGate()
     private let settings: AppSettings
@@ -23,9 +28,9 @@ final class CribbageSession: GameSession {
     /// Newest first.
     private(set) var log: [LogEntry] = []
     private var lastEventId = 0
-    /// Added to event ids after a mid-game restart, so the kept log and the
-    /// fresh engine log never share an id.
-    private var logOffset = 0
+    /// The log's own numbering. Each table counts its events from one again,
+    /// and the log is kept from game to game.
+    private var logSerial = 0
 
     /// Cards chosen to throw to the crib, in the order chosen.
     private(set) var selected: [Card] = []
@@ -40,7 +45,30 @@ final class CribbageSession: GameSession {
     init(settings: AppSettings) {
         self.settings = settings
         state = CribbageGame.createGame(Self.config(from: settings))
-        apply(.start)
+        openTable()
+    }
+
+    /// The shared rules' scripts, laid out in the app as they are in web/.
+    private static let scripts = Bundle.main.bundleURL.appendingPathComponent("rules")
+
+    /// A new table with the settings as they are now, ready to cut for deal.
+    private func openTable(match: SharedCribbage.Match? = nil) {
+        lastEventId = 0
+        do {
+            let config = SharedCribbage.Config(Self.config(from: settings), match: match)
+            let opened = try SharedCribbageTable(config: config, scripts: Self.scripts, viewer: Self.me)
+            table = opened
+            try show(opened)
+            apply(.start)
+        } catch {
+            fault("\(error)")
+        }
+    }
+
+    private func show(_ table: SharedCribbageTable) throws {
+        state = table.state
+        status = table.status
+        lastCount = try table.say("lastCount")
     }
 
     /// The table as the settings describe it right now.
@@ -53,14 +81,16 @@ final class CribbageSession: GameSession {
 
     // MARK: - what the screen shows
 
-    var status: String { CribbageReview.status(state, seat: Self.me) }
     var me: CribbagePlayer { state.players[Self.me] }
     var opponent: CribbagePlayer { state.players[CribbageGame.other(Self.me)] }
-    var isMyTurn: Bool { CribbageGame.seatToAct(state) == Self.me }
+    var isMyTurn: Bool { table?.seatToAct == Self.me }
     var pace: Pace { settings.pace(for: .cribbage) }
     var target: Int { state.config.targetScore }
     var hasThrown: Bool { state.hasDiscarded(Self.me) }
-    var legalPlays: [Card] { CribbageGame.legalPlays(state, seat: Self.me) }
+    var legalPlays: [Card] {
+        guard let table, state.phase == .play, isMyTurn else { return [] }
+        return me.hand.filter { table.whyNot($0) == nil }
+    }
     var mustSayGo: Bool { state.phase == .play && isMyTurn && legalPlays.isEmpty }
 
     /// "your crib" / "Ruth's crib".
@@ -84,12 +114,9 @@ final class CribbageSession: GameSession {
                              playable: true, selected: selected.contains(c))
             }
         case .play where isMyTurn:
-            let legal = legalPlays
             return hand.map { c in
-                let ok = legal.contains(c)
-                return HandCardItem(card: c, description: CribbageCards.describe(c),
-                                    playable: ok,
-                                    reason: ok ? nil : CribbageGame.whyNot(state, seat: Self.me, card: c))
+                let why = table?.whyNot(c)
+                return HandCardItem(card: c, description: CribbageCards.describe(c), playable: why == nil, reason: why)
             }
         default:
             // Reading the hand is the activity of these phases, so no card is
@@ -133,24 +160,23 @@ final class CribbageSession: GameSession {
         state.starter.map { "The starter is the \(CribbageCards.describe($0))." } ?? "The starter has not been turned yet."
     }
 
-    /// The crib is face down until the engine counts it, and that includes
-    /// the dealer whose crib it is.
-    var cribRevealed: Bool {
-        !state.crib.isEmpty && (state.countStage >= 3 || state.phase == .roundOver || state.phase == .gameOver)
-    }
+    /// The crib is face down until it is counted, and that includes the dealer
+    /// whose crib it is. Until then the rules don't say what is in it.
+    var cribRevealed: Bool { !state.crib.isEmpty }
 
     var cribText: String {
         guard state.dealer != nil else { return "Nobody has dealt yet; the lower cut takes the first crib." }
         if cribRevealed {
             return "\(cap(cribOwner)): " + CribbageCards.listNames(CribbageCards.sortHand(state.crib)) + "."
         }
-        let n = state.crib.count
-        switch n {
+        // The cards go in together, once both players have thrown.
+        switch state.seatsOutstanding.count {
         case 0:
-            let thrown = state.seatsOutstanding.count == 1 ? " One player has thrown two cards to it." : ""
-            return "\(cap(cribOwner)). Nothing in it yet.\(thrown)"
+            return "\(cap(cribOwner)), \(Prose.number(CribbageGame.cribSize)) cards in it, face down until it is counted."
+        case 1:
+            return "\(cap(cribOwner)). Nothing in it yet. One player has thrown two cards to it."
         default:
-            return "\(cap(cribOwner)), \(Prose.number(n)) cards in it, face down until it is counted."
+            return "\(cap(cribOwner)). Nothing in it yet."
         }
     }
 
@@ -166,8 +192,7 @@ final class CribbageSession: GameSession {
     }
 
     var lastCountText: String? {
-        let t = CribbageReview.lastCount(state, seat: Self.me)
-        return t == "Nothing has been counted yet." ? nil : t
+        lastCount == "Nothing has been counted yet." ? nil : lastCount
     }
 
     var historyColumns: [String] { ["Hand", "Dealer"] + state.players.map(\.name) }
@@ -224,6 +249,9 @@ final class CribbageSession: GameSession {
     /// The button in the lower left corner, phase by phase: whatever moves
     /// the game on.
     var primary: GameControl {
+        guard table != nil else {
+            return GameControl("Start a new game", key: "n") { [unowned self] in newGame() }
+        }
         switch state.phase {
         case .idle:
             return idle("Starting")
@@ -249,24 +277,37 @@ final class CribbageSession: GameSession {
     }
 
     var secondary: [GameControl] {
-        guard state.phase == .gameOver else { return [] }
+        guard table != nil, state.phase == .gameOver else { return [] }
         return [GameControl("Start over from the cut") { [unowned self] in newGame() }]
     }
 
     var reviews: [ReviewItem] {
         [
-            ReviewItem("Hand", key: "h") { [unowned self] in CribbageReview.hand(state, seat: Self.me) },
-            ReviewItem("The play", key: "t") { [unowned self] in CribbageReview.play(state, seat: Self.me) },
-            ReviewItem("Last count", key: "l") { [unowned self] in CribbageReview.lastCount(state, seat: Self.me) },
-            ReviewItem("Scores", key: "s") { [unowned self] in CribbageReview.scores(state, seat: Self.me) },
-            ReviewItem("Dealer and crib", key: "p") { [unowned self] in CribbageReview.dealerAndCrib(state, seat: Self.me) },
-            ReviewItem("Counting aid", key: "c") { [unowned self] in CribbageReview.countingAid(state, seat: Self.me) },
-            ReviewItem("Play order", key: "o") { [unowned self] in CribbageReview.playOrder(state, seat: Self.me) },
+            ReviewItem("Hand", key: "h") { [unowned self] in review("hand") },
+            ReviewItem("The play", key: "t") { [unowned self] in review("play") },
+            ReviewItem("Last count", key: "l") { [unowned self] in review("lastCount") },
+            ReviewItem("Scores", key: "s") { [unowned self] in review("scores") },
+            ReviewItem("Dealer and crib", key: "p") { [unowned self] in review("crib") },
+            ReviewItem("Counting aid", key: "c") { [unowned self] in review("cardsPlayed") },
+            ReviewItem("Play order", key: "o") { [unowned self] in review("playOrder") },
             ReviewItem("Who is here", key: "w") { [unowned self] in
-                state.players.map { "\($0.name), \($0.index == Self.me ? "you" : "computer")." }.joined(separator: " ")
+                guard table != nil else { return Self.brokenText }
+                return state.players.map { "\($0.name), \($0.index == Self.me ? "you" : "computer")." }.joined(separator: " ")
             },
             ReviewItem("Status") { [unowned self] in status }
         ]
+    }
+
+    /// A sentence from the shared rules, by its name in words.js.
+    private func review(_ which: String) -> String {
+        guard let table else { return Self.brokenText }
+        do {
+            return try table.say(which)
+        } catch {
+            // Whoever asked speaks what this answers with.
+            fault("\(error)", speak: false)
+            return Self.brokenText
+        }
     }
 
     func name(_ seat: Int) -> String { state.players[seat].name }
@@ -290,6 +331,10 @@ final class CribbageSession: GameSession {
     // MARK: - what the person does
 
     func tap(_ item: HandCardItem) {
+        guard let table else {
+            announcer.error(Self.brokenText)
+            return
+        }
         switch state.phase {
         case .discard:
             guard !hasThrown else {
@@ -310,14 +355,16 @@ final class CribbageSession: GameSession {
                 announcer.error("Not your turn. Waiting for \(name(state.turn)).")
                 return
             }
-            if let why = CribbageGame.whyNot(state, seat: Self.me, card: item.card) {
+            if let why = table.whyNot(item.card) {
                 announcer.error("\(item.card.name) cannot be played: \(why).")
                 return
             }
             apply(.play(item.card))
             runBots()
         default:
-            announcer.error("\(item.card.name) is \(CribbageReview.idleReason(state, seat: Self.me)).")
+            let why = review("idle")
+            // If asking broke the table, that is what to say.
+            announcer.error(self.table == nil ? why : "\(item.card.name) is \(why).")
         }
     }
 
@@ -328,7 +375,7 @@ final class CribbageSession: GameSession {
     }
 
     func cut() {
-        guard state.phase == .cutForDeal else { return }
+        guard table != nil, state.phase == .cutForDeal else { return }
         apply(.cut)
         runBots()
     }
@@ -357,33 +404,35 @@ final class CribbageSession: GameSession {
     }
 
     func nextHand() {
-        guard CribbageGame.canDeal(state) else { return }
+        guard let table, table.canDeal else { return }
         selected = []
-        // The computer's skill takes effect from the next hand.
-        state.config.difficulty = settings.difficulty
+        // The computer's skill takes effect from the next hand, and the target
+        // from the next game.
+        let now = Self.config(from: settings)
+        do {
+            try table.configure(SharedCribbage.Changes(difficulty: now.difficulty, targetScore: now.targetScore))
+        } catch {
+            fault("\(error)")
+            return
+        }
         apply(.nextHand)
         runBots()
     }
 
-    /// From the game-over button or the More menu. The engine only accepts
-    /// newGame once a game is over; a game abandoned part way is rebuilt with
-    /// the same names, rules and games won.
+    /// From the game-over button or the More menu. A finished game is followed
+    /// by the next one; starting over part way through plays the same game
+    /// again. Either way the deal is cut for and the games won are kept.
     func newGame() {
         botTask?.cancel()
         gate.cancel()
         selected = []
-        if state.phase == .gameOver {
-            state.config = Self.config(from: settings)
-            apply(.newGame)
-        } else {
-            var fresh = CribbageGame.createGame(Self.config(from: settings))
-            fresh.gamesWon = state.gamesWon
-            fresh.gameNumber = state.gameNumber
-            logOffset = log.first?.id ?? 0
-            lastEventId = 0
-            state = fresh
+        let over = state.phase == .gameOver
+        if over {
+            let news = "A new game. Both scores back to nothing. Cut for deal to begin."
+            write(news)
+            announcer.say(news)
         }
-        apply(.start)
+        openTable(match: SharedCribbage.Match(gamesWon: state.gamesWon, gameNumber: state.gameNumber + (over ? 1 : 0)))
         runBots()
     }
 
@@ -393,17 +442,48 @@ final class CribbageSession: GameSession {
         announcer.clear()
     }
 
-    // MARK: - the engine
+    // MARK: - the rules
+
+    static let brokenText = "The game hit a fault and can't continue. Start a new game."
+
+    /// The table can't be trusted any more. Stop, say so, and offer a new game,
+    /// rather than wait for a move that will never come.
+    private func fault(_ cause: String, speak: Bool = true) {
+        botTask?.cancel()
+        gate.cancel()
+        table = nil
+        status = Self.brokenText
+        write("Fault: \(cause)")
+        // Nothing is said after it. The log has what was still waiting.
+        announcer.clear()
+        if speak { announcer.error(Self.brokenText) }
+    }
+
+    /// One move through the rules, for either seat.
+    private func move(_ action: CribbageAction, seat: Int) -> ActionResult {
+        guard let table else { return .faulted(Self.brokenText) }
+        var r = table.apply(seat: seat, action)
+        if r.ok {
+            do { try show(table) } catch { r = .faulted("\(error)") }
+        }
+        if r.fault { fault(r.reason ?? "no cause given") }
+        return r
+    }
 
     @discardableResult
-    private func apply(_ action: CribbageAction, seat: Int = CribbageSession.me, speak: Bool = true) -> Bool {
-        let r = CribbageGame.applyAction(&state, seat: seat, action: action, rng: &rng)
-        if !r.ok {
+    private func apply(_ action: CribbageAction) -> Bool {
+        let r = move(action, seat: Self.me)
+        if r.ok {
+            drain(batch: false)
+        } else if !r.fault {
             announcer.error(r.reason?.asSentence ?? "That was refused.")
-            return false
         }
-        if speak { drain(batch: false) }
-        return true
+        return r.ok
+    }
+
+    private func write(_ text: String) {
+        logSerial += 1
+        log.insert(LogEntry(id: logSerial, text: text), at: 0)
     }
 
     /// New events into the log and, unless told to hold them, out loud.
@@ -412,7 +492,7 @@ final class CribbageSession: GameSession {
         let fresh = state.log.events(for: Self.me, since: lastEventId)
         guard !fresh.isEmpty else { return [] }
         lastEventId = fresh.last!.id
-        log.insert(contentsOf: fresh.reversed().map { LogEntry(id: $0.id + logOffset, text: $0.text) }, at: 0)
+        for e in fresh { write(e.text) }
         let texts = fresh.map(\.text)
         if !batch { announcer.say(batch: texts) }
         return texts
@@ -433,7 +513,7 @@ final class CribbageSession: GameSession {
         // it did.
         let batching = pace == .immediate || (!settings.speakEveryPlay && pace != .waitForMe)
         while !Task.isCancelled,
-              let seat = CribbageGame.seatToAct(state),
+              let seat = table?.seatToAct,
               state.players[seat].occupant == .bot {
             // A pause before a play, a go, or a step of the count; the throw
             // to the crib and the cut happen at once, as they would at a table.
@@ -441,10 +521,20 @@ final class CribbageSession: GameSession {
                 await gate.wait(pace)
                 if Task.isCancelled { return }
             }
-            guard let action = CribbageAI.decide(state, seat: seat, rng: &rng) else { break }
-            let r = CribbageGame.applyAction(&state, seat: seat, action: action, rng: &rng)
+            let action: CribbageAction
+            do {
+                guard let chosen = try table?.decide(seat: seat) else {
+                    fault("the computer could not find a move")
+                    break
+                }
+                action = chosen
+            } catch {
+                fault("\(error)")
+                break
+            }
+            let r = move(action, seat: seat)
             if !r.ok {
-                announcer.error("The computer's move was refused: \(r.reason ?? "no reason given").")
+                if !r.fault { fault("the computer's move was refused: \(r.reason ?? "no reason given")") }
                 break
             }
             if batching {
@@ -453,6 +543,7 @@ final class CribbageSession: GameSession {
                 drain(batch: false)
             }
         }
+        guard table != nil else { return }
         if !held.isEmpty { announcer.say(batch: held) }
         turnCameToMe()
     }
@@ -462,7 +553,7 @@ final class CribbageSession: GameSession {
         switch state.phase {
         case .play where isMyTurn:
             var words = status
-            if legalPlays.isEmpty { words += " " + CribbageReview.prompt(state, seat: Self.me) }
+            if legalPlays.isEmpty { words += " " + review("prompt") }
             announcer.say(words)
             if settings.autofocus {
                 let legal = legalPlays

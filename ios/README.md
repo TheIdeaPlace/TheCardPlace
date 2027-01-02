@@ -4,10 +4,10 @@ Native SwiftUI versions of the five browser card games under `web/`,
 played against the computer, entirely offline. A hub opens the app; pick a
 game, set your name, deal.
 
-Nothing here wraps the web pages. Hearts, Spades and Euchre run the shared
-rules in `web/<game>/js` (see `docs/SHARED-RULES.md`). In the other
-two games the rules, the computer players and the words are ported from each
-game's `game.js` / `ai.js` / `ui.js` into a Swift package. The screens are SwiftUI on top of that.
+Nothing here wraps the web pages. Every game but Sheephead runs the shared
+rules in `web/<game>/js` (see `docs/SHARED-RULES.md`). In Sheephead the
+rules, the computer players and the words are ported from its
+`game.js` / `ai.js` / `ui.js` into a Swift package. The screens are SwiftUI on top of that.
 
 ## Building
 
@@ -51,7 +51,7 @@ CardGamesKit/               a Swift package: the games, with no UI in it
   ENGINES.md                the contract every engine meets
   Sources/CardCore          Card, Suit, Rank, seeded randomness, events, pace
   Sources/SharedRules       the shared JavaScript rules, run in JavaScriptCore
-  Sources/SharedTables      hearts, spades and euchre on those rules, as the screens use them
+  Sources/SharedTables      the games on those rules, as the screens use them
   Sources/<Game>Engine      rules, computer players, review text, help text
   Tests/<Game>EngineTests   rules oracles, invariants, refusals, hidden information
 TheCardPlace/               the app

@@ -28,6 +28,18 @@ The rules, the scoring and the computer player are the same in all three engines
 
 The C# is a port of the Swift, not of the JS: its ENGINES.md:7-12 says Swift wins where they disagree.
 
+## Settled since
+
+Cribbage on every platform now runs the JavaScript rules, so the rows about the engines no longer
+apply. What was decided for the ones a player could notice:
+
+- **Row 1:** a new target takes effect from the next game everywhere. That also ends row 2.
+- **Rows 4, 5, 6, 7, 8 and 9:** the Windows wording and order are used everywhere.
+- **Rows 12 and 13:** not changed. The apps read what each card would make and score, and the web
+  leaves it to the player.
+- **Rows 3, 15, 38 and 44:** not changed. Each platform keeps its own way of starting over, its own
+  key names in the prompts and its own way of choosing names.
+
 ## Differences
 
 | # | Area | JavaScript | Swift | C# | Kind |

@@ -5,8 +5,8 @@ game's `web/<game>/js/`) is the one copy of the rules, the computer players and 
 see. Windows and iOS run those files instead of their own C# and Swift versions. Screens, focus,
 speech, pace, storage and networking stay native.
 
-**Status:** Hearts, Spades and Euchre on Windows and iOS use them. Cribbage and Sheephead still use
-their own engines, which stay until their replacements have passed on each platform.
+**Status:** Hearts, Spades, Euchre and Cribbage on Windows and iOS use them. Sheephead still uses its
+own engines. The old engines stay until their replacements have passed on each platform.
 
 ## Why JavaScript
 
@@ -104,6 +104,20 @@ remaining differences, which are mostly wording, settings and bugs.
   last dealer in `config.match`, apart from the settings, and a room never passes them on.
 - The view says how many hands have been played but not what was in them, to stay small. The apps
   keep each hand's result as it ends, for their Hands played table.
+
+## Cribbage
+
+- `web/cribbage-multiplayer/js/words.js` holds its review sentences, status line and turn prompt, in
+  the Windows app's wording. The hand and the play leave out what each card would make and score when
+  the web page asks, because the web game leaves that to the player. The apps read it out.
+- A new target score waits for the next game on every platform.
+- `SharedCribbageTests`, on Windows and iOS, play 20 tables of two games each on the old and new
+  engines together, at every skill and both targets, and compare the same things as for Hearts. They
+  match.
+- Hidden cards stay hidden from the screen's own state: the other hand until the count, what the
+  other player threw, and the crib until it is counted.
+- "Start over from the cut" is a new table, so the deal is cut for again. "Deal another game" stays at
+  the same one, and the deal passes on.
 
 ## Moving a game over
 

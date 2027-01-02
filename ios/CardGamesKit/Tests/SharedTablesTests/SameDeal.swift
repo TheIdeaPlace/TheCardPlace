@@ -13,6 +13,7 @@ final class SameDeal {
     private var numbers: [Double] = []
     private let pack: [Card]
     private let suits: [Suit]
+    private let ranks: [Rank]
     private var dealerSeats: Int
 
     /// - Parameters:
@@ -23,17 +24,19 @@ final class SameDeal {
         self.init(rng: RandomSource(seed: seed), pack: pack, suits: suits, dealerSeats: dealerSeats)
     }
 
-    init(rng: RandomSource, pack: [Card], suits: [Suit], dealerSeats: Int = 0) {
+    /// - Parameter ranks: the order of the ranks in the shared rules' pack.
+    init(rng: RandomSource, pack: [Card], suits: [Suit], ranks: [Rank] = Rank.allCases.reversed(), dealerSeats: Int = 0) {
         self.rng = rng
         self.pack = pack
         self.suits = suits
+        self.ranks = ranks
         self.dealerSeats = dealerSeats
     }
 
     func next() -> Double {
         if numbers.isEmpty {
             let want = pack.shuffled(with: &rng)
-            var theirs = suits.flatMap { s in Rank.allCases.reversed().map { Card($0, s) } }.filter(pack.contains)
+            var theirs = suits.flatMap { s in ranks.map { Card($0, s) } }.filter(pack.contains)
             for i in stride(from: theirs.count - 1, to: 0, by: -1) {
                 let j = theirs.firstIndex(of: want[i])!
                 theirs.swapAt(i, j)

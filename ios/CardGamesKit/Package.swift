@@ -20,9 +20,11 @@ let package = Package(
         .target(name: "SharedRules"),
         .testTarget(name: "SharedRulesTests", dependencies: ["SharedRules"]),
         // The games that run on those rules so far, as the app's screens use them.
-        .target(name: "SharedTables", dependencies: ["CardCore", "EuchreEngine", "HeartsEngine", "SharedRules", "SpadesEngine"]),
+        .target(name: "SharedTables",
+                dependencies: ["CardCore", "CribbageEngine", "EuchreEngine", "HeartsEngine", "SharedRules", "SpadesEngine"]),
         .testTarget(name: "SharedTablesTests",
-                    dependencies: ["CardCore", "EuchreEngine", "HeartsEngine", "SharedRules", "SharedTables", "SpadesEngine"]),
+                    dependencies: ["CardCore", "CribbageEngine", "EuchreEngine", "HeartsEngine", "SharedRules", "SharedTables",
+                                   "SpadesEngine"]),
     ]
     + engines.map { .target(name: "\($0)Engine", dependencies: ["CardCore"]) }
     + engines.map { .testTarget(name: "\($0)EngineTests", dependencies: [.target(name: "\($0)Engine")]) },
