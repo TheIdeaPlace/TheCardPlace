@@ -436,15 +436,17 @@ public partial class GameView : UserControl
     /// <summary>
     /// Tab goes back to the line of the log that was left. Once newer lines have pushed it out of
     /// sight it has no element, and WPF would take the first line it finds instead. That focus is
-    /// turned down before it lands, so the first line is never read on the way.
+    /// turned down before it lands, so the first line is never read on the way. Only Tab is changed:
+    /// a click, or a screen reader that moves focus itself, asked for that very line.
     /// </summary>
     private void LogList_PreviewGotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         var fromInside = e.OldFocus is DependencyObject old && ItemsControl.ContainerFromElement(LogList, old) is not null;
-        if (fromInside || LogList.SelectedItem is not { } left || Mouse.LeftButton == MouseButtonState.Pressed) return;
+        if (fromInside || LogList.SelectedItem is not { } left || !Keyboard.IsKeyDown(Key.Tab)) return;
         if (e.NewFocus is not ListBoxItem item || ReferenceEquals(item.DataContext, left)) return;
-        e.Handled = true;
         FocusList(LogList);
+        // If the line couldn't take focus, WPF's own choice goes ahead rather than Tab doing nothing.
+        e.Handled = LogList.IsKeyboardFocusWithin;
     }
 
     private static void FocusList(ListBox list)
@@ -468,6 +470,8 @@ public partial class GameView : UserControl
     /// </summary>
     private void List_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
+        // The selected line is the one Tab goes back to, and focus set by a screen reader selects nothing.
+        if (ReferenceEquals(sender, LogList) && e.NewFocus is ListBoxItem line) line.IsSelected = true;
         if (sender is ListBox list && ReferenceEquals(e.NewFocus, list) && list.Items.Count > 0)
             Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
             {

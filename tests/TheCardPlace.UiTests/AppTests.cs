@@ -684,6 +684,20 @@ public sealed partial class AppTests : IDisposable
             Reach("Tab", VirtualKeyShort.TAB);
             Reach("Shift+Tab", VirtualKeyShort.SHIFT, VirtualKeyShort.TAB);
             Reach("Alt+L", VirtualKeyShort.ALT, VirtualKeyShort.KEY_L);
+
+            // A screen reader can put focus on a line by itself. It gets that line, and Tab goes back to it.
+            var leftAt = Focused().Properties.PositionInSet.Value;
+            Send(VirtualKeyShort.ALT, VirtualKeyShort.KEY_Y);
+            WaitForFocus(e => e.Parent?.Name == "Your hand", "the hand");
+            var other = _window.FindAllDescendants(cf => cf.ByControlType(ControlType.ListItem))
+                .First(e => InLog(e) && !e.IsOffscreen && e.Properties.PositionInSet.Value != leftAt);
+            var place = other.Properties.PositionInSet.Value;
+            other.Focus();
+            Assert.Equal(place, WaitForFocus(InLog, "the line a screen reader asked for").Properties.PositionInSet.Value);
+            Send(VirtualKeyShort.ALT, VirtualKeyShort.KEY_Y);
+            WaitForFocus(e => e.Parent?.Name == "Your hand", "the hand");
+            for (var i = 0; i < 15 && !InLog(Focused()); i++) Send(VirtualKeyShort.TAB);
+            Assert.Equal(place, WaitForFocus(InLog, "the log, by Tab again").Properties.PositionInSet.Value);
         }
         finally
         {
