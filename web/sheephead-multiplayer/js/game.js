@@ -574,7 +574,7 @@
     state.history.push(record);
     if (record.problems.length) {
       ev(state, 'error', 'Accounting problem in hand ' + record.handNumber + ': ' +
-        record.problems.join(' ') + ' Please export the game log so this can be looked at.');
+        record.problems.join(' '));
     }
   }
 

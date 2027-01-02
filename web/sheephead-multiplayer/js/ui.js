@@ -125,7 +125,7 @@
     $('net-reconnect').addEventListener('click', reconnect);
     $('lobby-start').addEventListener('click', function () {
       var r = SH.Table.act({ type: 'start' });
-      if (r && r.ok === false) { alert_(r.reason + '.'); return; }
+      if (r && r.ok === false) { alert_(sentence(r.reason)); return; }
       lobbyStatus('Starting the game…');
     });
     $('lobby-leave').addEventListener('click', leaveTable);
@@ -165,7 +165,7 @@
       tick();
     });
     SH.Table.onRejected(function (info) {
-      if (info && info.reason) alert_(info.reason + '.');
+      if (info && info.reason) alert_(sentence(info.reason));
       markRefused(info);
     });
 
@@ -537,12 +537,21 @@
       ' in the game log. Press G to read it.');
   }
 
+  /* The engine's reasons are part of a sentence. This makes a whole one. */
+  function sentence(text) {
+    var t = String(text || '').trim();
+    if (!t) return '';
+    t = t.charAt(0).toUpperCase() + t.slice(1);
+    return /[.!?]$/.test(t) ? t : t + '.';
+  }
+
   function drain() {
     var evts = SH.Table.drainEvents();
     var recovered = 0;
     for (var i = 0; i < evts.length; i++) {
       var e = evts[i];
       var text = (!settings.verbose && e.textPlain) ? e.textPlain : e.text;
+      if (e.kind === 'error') text += ' Please export the game log so this can be looked at.';
       pushLog(e.kind, text);
       if (e.replay) { recovered++; continue; }
       /* Something happened at the table, so a mark saying "this card was
@@ -1620,16 +1629,7 @@
 
     var blind = state.dealt.blind.map(function (id) { return C.get(id); });
     var buried = state.buried.slice();
-    var note;
-    if (state.isLeaster) {
-      var last = state.trickLog.length ? state.trickLog[state.trickLog.length - 1] : null;
-      note = 'Nobody picked, so the blind was worth ' + C.sumPoints(blind) + ' to ' +
-        (last ? state.players[last.winner].name : 'whoever took the last trick') + ' with the last trick.';
-    } else {
-      note = 'The blind, and what ' + state.players[state.picker].name + ' buried (' +
-        C.sumPoints(buried) + ' points, counted for the picker\'s team).';
-    }
-    $('blind-note').textContent = note;
+    $('blind-note').textContent = W.reveal(state, mySeat, true);
 
     var box = el.blind;
     box.innerHTML = '';

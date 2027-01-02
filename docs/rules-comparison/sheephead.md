@@ -29,7 +29,11 @@ apply. What was decided for the ones a player could notice:
 - **D12:** the deal and the private lines have kinds of their own.
 - **D14 and D15:** a fault stops the table and says so. A hand that doesn't add up is written in the
   log.
-- **D23, D24, D36, D37, D38, D39 and D41:** not changed.
+- **D36:** the prompts are the Windows ones. The web page adds its own key names, and no longer says
+  "activate the Bury button".
+- **D23, D24, D37, D38, D39 and D41:** not changed.
+- **A player named "You":** the review sentences use the right verb, as the web's event lines did. The
+  apps said "You is the picker".
 
 ## Differences
 

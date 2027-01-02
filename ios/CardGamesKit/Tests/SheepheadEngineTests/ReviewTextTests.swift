@@ -132,7 +132,7 @@ final class ReviewTextTests: XCTestCase {
         XCTAssertEqual(SheepheadReview.picker(state, seat: 1), "You are the picker. Somebody else holds the Jack of Diamonds and is your secret partner.")
         state.partnerRevealed = true
         XCTAssertEqual(SheepheadReview.picker(state, seat: 0), "Alice is the picker. You are the partner.")
-        XCTAssertEqual(SheepheadReview.picker(state, seat: 3), "Alice is the picker. You is the partner.")
+        XCTAssertEqual(SheepheadReview.picker(state, seat: 3), "Alice is the picker. You are the partner.")
         state.alone = true
         state.partner = nil
         XCTAssertEqual(SheepheadReview.picker(state, seat: 3), "Alice is the picker. The picker is playing alone.")

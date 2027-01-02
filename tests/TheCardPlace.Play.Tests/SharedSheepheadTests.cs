@@ -46,7 +46,8 @@ public class SharedSheepheadTests
         var viewer = seed % players;
         SheepheadConfig Config() => new()
         {
-            Names = new[] { "Ann", "Bo", "Cy", "Di", "Ed", "Fay" }[..players].ToList(), Players = players, Difficulty = skill,
+            // "You" takes different verbs from a name.
+            Names = new[] { seed % 3 == 0 ? "You" : "Ann", "Bo", "Cy", "Di", "Ed", "Fay" }[..players].ToList(), Players = players, Difficulty = skill,
             AllPass = allPass, BlackQueenDoubler = true, RedQueenDoubler = true, RedealDoubler = true,
         };
         var old = SheepheadGame.CreateGame(Config());

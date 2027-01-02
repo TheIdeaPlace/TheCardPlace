@@ -42,7 +42,9 @@ These are in `web/` here and not in the live games yet:
 - Spades, Euchre, Cribbage and Sheephead use the Windows app's wording in the same way.
 - Sheephead tells a secret partner that they are the partner, counts 12 trump at a table of four, and
   tells a picker who holds the jack of diamonds that they are alone during the bury. The live game
-  gets all three wrong.
+  gets all three wrong. The picker hears "From the blind" and the two cards, and "You buried" and the
+  points now comes after the line everybody hears. Both are in the log. The prompt to bury says
+  "choose Bury", and the reasons a move is refused are clearer.
 - A new target score in Cribbage waits for the next game. In the live game it applies from the next
   hand, and can give the game to the wrong player.
 - Euchre files the last hand of a game under that game. A table that was saved between two games by
@@ -57,7 +59,8 @@ These are in `web/` here and not in the live games yet:
    Script addresses have no version, so a browser may mix an old page with new scripts, and every
    game needs its new `words.js`. The new address has nothing cached. If the old address is ever
    updated in place, add a version to the script addresses first. Update the rooms with the site: a
-   new page on an old room can't read the last count in Cribbage.
+   new page on an old room can't read the last count in Cribbage, and never says how many points were
+   buried in Sheephead.
 2. Check every page there, and a real online table in each of the five games.
    With JAWS and NVDA, in Hearts and Spades, stay on the card that will be chosen for you and press N
    until your turn comes. The card should be read again. That has not been heard yet.

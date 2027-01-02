@@ -150,7 +150,7 @@ public class ReviewTextTests
         Assert.Equal("You are the picker. Somebody else holds the Jack of Diamonds and is your secret partner.", SheepheadReview.Picker(state, 1));
         state.PartnerRevealed = true;
         Assert.Equal("Alice is the picker. You are the partner.", SheepheadReview.Picker(state, 0));
-        Assert.Equal("Alice is the picker. You is the partner.", SheepheadReview.Picker(state, 3));
+        Assert.Equal("Alice is the picker. You are the partner.", SheepheadReview.Picker(state, 3));
         state.Alone = true;
         state.Partner = null;
         Assert.Equal("Alice is the picker. The picker is playing alone.", SheepheadReview.Picker(state, 3));

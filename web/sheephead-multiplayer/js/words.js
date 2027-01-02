@@ -197,16 +197,18 @@
       : ' and ' + nameOf(v, v.partner) + does) + ' — ' + r.label + '.';
   }
 
-  /* The blind and the bury, once the hand is over. Empty until then. */
-  function reveal(v) {
+  /* The blind and the bury, once the hand is over. Empty until then. `plain`
+   * leaves out the cards, for the web page, which shows them as cards. */
+  function reveal(v, seat, plain) {
     if (v.phase !== 'handOver' || !v.dealt) return '';
     var blind = v.dealt.blind.map(C.get), last = v.trickLog[v.trickLog.length - 1];
     if (v.isLeaster) {
       return 'Nobody picked, so the blind was worth ' + C.sumPoints(blind) + ' to ' +
-        nameOf(v, last.winner) + ' with the last trick. Blind: ' + names(blind) + '.';
+        nameOf(v, last.winner) + ' with the last trick.' + (plain ? '' : ' Blind: ' + names(blind) + '.');
     }
     return 'The blind, and what ' + nameOf(v, v.picker) + ' buried (' + C.sumPoints(v.buried) +
-      ' points, counted for the picker\'s team). Blind: ' + names(blind) + '. Buried: ' + names(v.buried) + '.';
+      ' points, counted for the picker\'s team).' +
+      (plain ? '' : ' Blind: ' + names(blind) + '. Buried: ' + names(v.buried) + '.');
   }
 
   /* Why a card in the hand can't be chosen right now. Never "not your turn" when
