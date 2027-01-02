@@ -263,7 +263,7 @@ public class ReviewTextTests
         Assert.Equal("The blind, and what You buried (21 points, counted for the picker's team). Blind: Ace of Spades, Ten of Spades. Buried: Ace of Spades, Ten of Spades.",
             SheepheadReview.BlindReveal(state));
         Assert.Equal($"You {(r.PickerWins ? "win" : "lose")} alone — {r.Label}.", SheepheadReview.ResultHeadline(state, 0));
-        Assert.Equal($"You {(r.PickerWins ? "wins" : "loses")} alone — {r.Label}.", SheepheadReview.ResultHeadline(state, 1));
+        Assert.Equal($"You {(r.PickerWins ? "win" : "lose")} alone — {r.Label}.", SheepheadReview.ResultHeadline(state, 1));
         Assert.Equal(EventKind.Score, state.Log.Events[^1].Kind);
         Assert.Equal(Cards("AS", "TS", "AS", "TS"), state.Log.Events[^1].Cards);
     }
@@ -284,7 +284,8 @@ public class ReviewTextTests
             SheepheadReview.BlindReveal(state));
         Assert.Contains($"The blind held {blind[0].Name} and {blind[1].Name}, worth {SheepheadCards.SumPoints(blind)}, and went to {winner} with the last trick.",
             state.Result!.Summary, StringComparison.Ordinal);
-        Assert.Equal($"{state.Players[state.Result.Winners[0]].Name} wins the leaster with the fewest points.", SheepheadReview.ResultHeadline(state, 0));
+        var best = state.Players[state.Result.Winners[0]].Name;
+        Assert.Equal($"{best} {(best == "You" ? "win" : "wins")} the leaster with the fewest points.", SheepheadReview.ResultHeadline(state, 0));
         Assert.Equal("", SheepheadReview.BlindReveal(Position()));
     }
 
