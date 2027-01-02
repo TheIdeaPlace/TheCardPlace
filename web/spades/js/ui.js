@@ -325,11 +325,23 @@
     return pace < 0 && !!server && !stopped && state.phase === 'play' && state.turn !== mySeat;
   }
 
+  /* What the actions are for. They are drawn again only when this changes: the
+   * table changes each time anybody plays, and drawing a button again takes the
+   * keyboard off it. */
+  function actionsKey() {
+    if (stopped) return 'stopped';
+    if (waitingForMe()) return 'continue';
+    if (state.phase === 'bidding') return state.turn === mySeat ? 'bid:' + state.dealNumber : 'waiting';
+    return state.phase;
+  }
+
+  var drawnActions = null;
+
   function renderActions() {
-    /* The button is kept from one card to the next. Rebuilding it would drop
-     * focus, and putting focus back would read "Continue" after every card. */
+    var key = actionsKey();
+    if (key === drawnActions) return;
+    drawnActions = key;
     if (waitingForMe()) {
-      if (el.actions.querySelector('.continue')) return;
       el.actions.innerHTML = '';
       el.actions.appendChild(button('Continue', function () { server.next(); },
         { primary: true, className: 'continue' }));
@@ -397,9 +409,8 @@
        * the list to find out. On a hundred-point bet that is worth the words. */
       var go = button(bidButtonLabel(pendingBid), function () {
         if (pendingBid === null) return;
-        var n = pendingBid;
-        pendingBid = null;
-        act({ type: 'bid', bid: n });
+        /* Kept until the turn has gone, in case the table says no. */
+        act({ type: 'bid', bid: pendingBid });
       }, {
         primary: true,
         disabled: pendingBid === null,
@@ -454,38 +465,10 @@
     }
   }
 
-  /* Brings the hand up to date, keeping the button of every card still in it.
-   * A rebuilt button loses focus, and the table changes each time anybody plays,
-   * so a player reading their cards would be dropped out of them every time. */
-  function keepCards(fresh) {
-    var old = {}, ids = {};
-    fresh.forEach(function (b) { ids[b.dataset.id] = true; });
-    Array.prototype.slice.call(el.hand.children).forEach(function (n) {
-      if (n.dataset.id && ids[n.dataset.id]) old[n.dataset.id] = n;
-      else el.hand.removeChild(n);
-    });
-    fresh.forEach(function (b, i) {
-      var was = old[b.dataset.id];
-      if (was) {
-        Array.prototype.slice.call(was.attributes).forEach(function (a) {
-          if (!b.hasAttribute(a.name)) was.removeAttribute(a.name);
-        });
-        Array.prototype.slice.call(b.attributes).forEach(function (a) {
-          if (was.getAttribute(a.name) !== a.value) was.setAttribute(a.name, a.value);
-        });
-        b = was;
-      }
-      if (el.hand.children[i] !== b) el.hand.insertBefore(b, el.hand.children[i] || null);
-    });
-  }
-
   function renderHand() {
     var hand = state.players[mySeat].hand;
-    /* Cards come and go ahead of the one being read, so its place changes. */
-    var active = global.document.activeElement;
-    if (active && el.hand.contains(active)) {
-      hand.forEach(function (c, i) { if (c.id === active.dataset.id) handFocus = i; });
-    }
+    var held = SH.Focus.heldCard(el.hand, hand);
+    if (held >= 0) handFocus = held;
     if (hand.length && handFocus >= hand.length) handFocus = hand.length - 1;
 
     if (!hand.length) {
@@ -505,7 +488,7 @@
       G.legalPlays(state, mySeat).forEach(function (c) { legal[c.id] = true; });
     }
 
-    keepCards(hand.map(function (c, i) {
+    SH.Focus.keepCards(el.hand, hand.map(function (c, i) {
       var b = global.document.createElement('button');
       b.type = 'button';
       /* .trump gets the marked border core.css already defines. Spades are trump
@@ -943,11 +926,13 @@
     pushLog('info', FAULT);
     var active = global.document.activeElement;
     var onAction = !!active && el.actions.contains(active);
+    var waited = SH.Focus.placed();
     render();
     say(FAULT, { assertive: true });
-    /* The control the player last used may have gone before the fault came. */
+    /* The control the player last used may have gone before the fault came, and
+     * the keyboard been put on a card to wait. */
     active = global.document.activeElement;
-    if (onAction || !active || active === global.document.body) {
+    if (onAction || waited || !active || active === global.document.body) {
       var again = el.actions.querySelector('button');
       if (again) again.focus();
     }
@@ -962,12 +947,7 @@
      * has been shuffled away. */
     if (!(state.phase === 'bidding' && state.turn === mySeat)) pendingBid = null;
     drain();
-    var active = global.document.activeElement;
-    var onContinue = !!active && active.classList.contains('continue');
-    var inHand = !!active && el.hand.contains(active);
     render();
-    /* The card that had focus has been played. */
-    var lost = inHand && !el.hand.contains(active);
 
     /* Focus moves when the GAME MOVED and the move is now ours.
      *
@@ -985,14 +965,9 @@
     /* Only if they asked for it. Moving focus is help when you are waiting to
      * play and an interruption when you are reading the log. */
     if (mine && moment !== lastMoment && settings.autofocus) focusForTurn();
-    /* Continue takes focus once, when the waiting starts. When it goes, focus
-     * can't stay on it, whatever the setting. */
-    else if (waitingForMe() ? !wasWaiting && settings.autofocus : onContinue) focusForTurn();
-    /* Nor on a card that has gone. With nothing to do yet, the next card has it. */
-    else if (lost) {
-      if (el.actions.querySelector('button')) focusForTurn();
-      else focusHand();
-    }
+    /* Continue takes focus once, when the waiting starts. */
+    else if (waitingForMe() && !wasWaiting && settings.autofocus) focusForTurn();
+    /* When what had focus has gone, shared/js/focus.js sees to it. */
     wasWaiting = waitingForMe();
     lastMoment = moment;
   }
@@ -1042,9 +1017,7 @@
       var sel = global.document.getElementById('bid-select');
       if (sel) { sel.focus(); return; }
     }
-    var handPhase = state.phase === 'play' && state.turn === mySeat &&
-      el.hand.querySelector('.card:not([aria-disabled="true"])');
-    if (handPhase && el.hand.querySelector('.card')) {
+    if (handPhase() && el.hand.querySelector('.card')) {
       /* Focus may already be on this card. Leaving it first has the card read,
        * which is how the player hears that the turn has come round. */
       if (el.hand.contains(global.document.activeElement)) global.document.activeElement.blur();
@@ -1053,6 +1026,23 @@
     }
     var b = el.actions.querySelector('button');
     if (b) b.focus();
+  }
+
+  function othersMoving() {
+    return !!server && pace === 0 && !stopped && whoActs() >= 0 && state.turn !== mySeat;
+  }
+
+  function handPhase() {
+    return state.phase === 'play' && state.turn === mySeat &&
+      !!el.hand.querySelector('.card:not([aria-disabled="true"])');
+  }
+
+  /* Where somebody whose control has gone belongs: what there is to do, or the
+   * hand while others bid and play. */
+  function home() {
+    if (!state || el['game-section'].hidden) return null;
+    return !handPhase() && el.actions.querySelector('select, button') ||
+      el.hand.querySelectorAll('.card')[handFocus] || null;
   }
 
   /* ONE table of review actions, named the same way in three places: the toolbar
@@ -1113,13 +1103,6 @@
 
     var inHand = e.target.classList && e.target.classList.contains('card');
 
-    /* A held key is one press. Focus goes from a card to Continue and stays
-     * there, so Enter repeating would play the rest of the trick. */
-    if (e.repeat && (e.key === 'n' || e.key === 'N' ||
-        (e.key === 'Enter' && (inHand || e.target.id === 'tool-next' || el.actions.contains(e.target))))) {
-      e.preventDefault();
-      return;
-    }
     if (inHand && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
       e.preventDefault();
       handFocus += e.key === 'ArrowRight' ? 1 : -1;
@@ -1129,6 +1112,9 @@
       focusHand();
       return;
     }
+
+    /* With one of these held the key is the browser's, not ours. */
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
 
     var k = (e.key || '').toLowerCase();
 
@@ -1157,7 +1143,7 @@
       return;
     }
 
-    if (KEYS[k] && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (KEYS[k]) {
       e.preventDefault();
       say(SAY[KEYS[k]](), { request: true });
     }
@@ -1720,6 +1706,7 @@
       }
     });
     SH.Table.onFault(onFault);
+    SH.Focus.keep({ home: home, busy: othersMoving, hand: el.hand, actions: el.actions, log: el.log });
     SH.Table.onRejected(function (info) {
       say(info && info.reason ? info.reason : 'That move was not accepted.',
         { assertive: true, request: true });

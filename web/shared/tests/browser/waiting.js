@@ -4,8 +4,9 @@
  * and asking has to be easy: a Continue button that takes focus when the
  * waiting starts, keeps it from one card to the next, and hands it back to the
  * cards when the turn comes round. N does the same from anywhere, and leaves
- * focus where it is. Plays a whole hand, and on into the next. Then the same
- * hand at a timed pace, where there is no button to take focus from a card.
+ * focus where it is. Plays a whole hand, and on into the next. Then a whole hand
+ * at a timed pace, where there is no button to take focus from a card, from the
+ * bid or the pass to the button that deals the next one.
  *
  *   node shared/tests/browser/waiting.js spades
  */
@@ -17,6 +18,9 @@ const game = process.argv[2];
 const root = path.join(__dirname, '..', '..', '..', game);
 const puppeteer = puppeteerFor(root);
 if (!puppeteer) { console.log('SKIP: puppeteer not installed'); process.exit(0); }
+
+/* Deals where somebody plays after our last card, if we always play the first card we can. */
+const LAST_CARD_EARLY = { hearts: 1, spades: 20260825 };
 
 const fails = [];
 let checks = 0;
@@ -58,14 +62,14 @@ async function until(page, ok, what) {
   throw new Error('timed out waiting for ' + what + ': ' + JSON.stringify(now));
 }
 
-async function open(browser, autofocus, pace, errors) {
+async function open(browser, autofocus, pace, errors, seed = 20260825) {
   const page = await browser.newPage();
   page.on('pageerror', e => errors.push(e.message));
   /* Seeded, so the same seat leads each time. */
-  await page.evaluateOnNewDocument(() => {
-    let s = 20260825;
+  await page.evaluateOnNewDocument(seed => {
+    let s = seed;
     Math.random = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
-  });
+  }, seed);
   await page.goto(pathToFileURL(path.join(root, 'index.html')).href, { waitUntil: 'load' });
   await page.evaluate((autofocus, pace) => {
     const change = (id, key, value) => {
@@ -229,29 +233,53 @@ async function play(browser, autofocus) {
     'a new game after the fault');
 
   /* ---- and a fault just after the bid or the pass, whose button has gone ---- */
-  await bidOrPass(page, () => page.evaluate(() => {
-    SH.AI.act = () => { throw new Error('a fault for the test'); };
-  }));
-  const next = await until(page, n => n.button || n.action === 'Start a new game', 'the second fault, or Continue');
-  seen.afterOwn = seen.afterOwn || !next.button;
-  if (!next.button) check(next.focus !== 'BODY', 'after a fault on our own move focus is nowhere');
+  let afterOwn = false;
+  for (let tries = 0; tries < 12 && !afterOwn; tries++) {
+    await bidOrPass(page, () => page.evaluate(() => {
+      SH.AI.act = () => { throw new Error('a fault for the test'); };
+    }));
+    const playable = n => n.button || n.phase === 'play' && n.mine || n.action === 'Start a new game';
+    let next = await until(page, playable, 'the second fault, or the play');
+    afterOwn = next.action === 'Start a new game';
+    if (afterOwn) {
+      check(next.focus === 'action', 'after a fault on our own move focus is on ' + next.focus);
+      break;
+    }
+    /* We bid last, so nobody was left to fault. Fault in the play, and deal again. */
+    if (!next.button) {
+      await page.evaluate(() => document.querySelector('#hand .card:not([aria-disabled="true"])').click());
+      next = await until(page, n => n.button || n.action === 'Start a new game', 'Continue, to fault');
+    }
+    if (next.button) await page.keyboard.press('n');
+    await until(page, n => n.action === 'Start a new game', 'a fault in the play');
+    await page.evaluate(() => { SH.AI.act = window.realAct; });
+    await page.keyboard.press('n');
+    await until(page, n => n.cards === 0 && (n.phase === 'bidding' ? n.mine : n.phase === 'passing'), 'another new game');
+  }
+  check(afterOwn, 'no fault ever came straight after our own bid or pass');
   check(!errors.length, 'the page threw: ' + errors.slice(0, 3).join(' / '));
   await page.close();
 }
 
 /* With a timed pace nothing takes focus when our card goes, so the next card does. */
-async function timed(browser, autofocus) {
+async function timed(browser, autofocus, seed) {
   const errors = [];
-  const page = await open(browser, autofocus, '900', errors);
-  await toThePlay(page);
-  for (let i = 0; i < 3; i++) {
-    const at = await until(page, n => n.mine, 'our turn at a timed pace');
-    if (i && autofocus) check(at.focus === 'hand', 'our turn came at a timed pace and focus was on ' + at.focus);
+  const page = await open(browser, autofocus, '900', errors, seed);
+  /* By the button, which then goes. */
+  await bidOrPass(page, async () => {});
+  const sent = await until(page, n => n.phase === 'play' || (n.phase === 'bidding' ? !n.mine : !n.action), 'our bid or pass to be taken');
+  check(sent.focus === 'hand', 'we bid or passed at a timed pace and focus went to ' + sent.focus);
+  for (let i = 0; i < 13; i++) {
+    const at = await until(page, n => n.phase === 'play' && n.mine, 'our turn at a timed pace');
+    if (autofocus) check(at.focus === 'hand', 'our turn came at a timed pace and focus was on ' + at.focus);
     await page.evaluate(() => document.querySelector('#hand .card:not([aria-disabled="true"])').focus());
     await page.keyboard.press('Enter');
     const then = await until(page, n => n.cards > at.cards, 'our card at a timed pace');
-    check(then.focus === 'hand', 'we played a card at a timed pace and focus went to ' + then.focus);
+    if (i < 12) check(then.focus === 'hand', 'we played a card at a timed pace and focus went to ' + then.focus);
+    else if (then.phase === 'play') seen.othersLast = true;
   }
+  const end = await until(page, n => n.phase === 'handOver' && n.action, 'the end of the hand at a timed pace');
+  check(end.focus === 'action', 'the hand ended at a timed pace and focus was on ' + end.focus);
   check(!errors.length, 'the page threw: ' + errors.slice(0, 3).join(' / '));
   await page.close();
 }
@@ -261,13 +289,13 @@ async function timed(browser, autofocus) {
   try {
     await play(browser, true);
     await play(browser, false);
-    await timed(browser, true);
-    await timed(browser, false);
+    await timed(browser, true, LAST_CARD_EARLY[game]);
+    await timed(browser, false, LAST_CARD_EARLY[game]);
+    check(seen.othersLast, 'nobody ever played after our last card at a timed pace');
   } finally {
     await browser.close();
   }
   console.log('  we played the last card of the hand: ' + !!seen.ownLast);
-  console.log('  a fault came straight after our own bid or pass: ' + !!seen.afterOwn);
   console.log(game + ': ' + checks + ' checks of the wait-for-me pace');
   if (fails.length) {
     console.error('FAIL:');

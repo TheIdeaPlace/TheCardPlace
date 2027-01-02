@@ -195,6 +195,9 @@ jobs:
       - name: Wait for me to continue
         run: npm run test:waiting
 
+      - name: The keyboard is never left nowhere
+        run: npm run test:focus
+
       - name: The log reads the same way everywhere
         run: npm run test:log
 
@@ -275,6 +278,9 @@ jobs:
 
       - name: Wait for me to continue
         run: npm run test:waiting
+
+      - name: The keyboard is never left nowhere
+        run: npm run test:focus
 
       - name: The log reads the same way everywhere
         run: npm run test:log
@@ -431,6 +437,9 @@ jobs:
       - name: Shared keyboard
         run: npm run test:keys
 
+      - name: The keyboard is never left nowhere
+        run: npm run test:focus
+
       - name: The log reads the same way everywhere
         run: npm run test:log
 
@@ -500,6 +509,9 @@ jobs:
 
       - name: Shared keyboard
         run: npm run test:keys
+
+      - name: The keyboard is never left nowhere
+        run: npm run test:focus
 
       - name: The log reads the same way everywhere
         run: npm run test:log
@@ -577,6 +589,9 @@ jobs:
 
       - name: Shared keyboard
         run: npm run test:keys
+
+      - name: The keyboard is never left nowhere
+        run: npm run test:focus
 
       - name: The log reads the same way everywhere
         run: npm run test:log

@@ -35,7 +35,8 @@ public sealed class SingleThread : SynchronizationContext, IDisposable
     {
         var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         Post(_ => { try { done.SetResult(work()); } catch (Exception e) { done.SetException(e); } }, null);
-        return done.Task.WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+        // Only a hang takes this long. The first game on a busy build machine has taken over ten seconds.
+        return done.Task.WaitAsync(TimeSpan.FromSeconds(60)).GetAwaiter().GetResult();
     }
 
     public void Run(Action work) => Run(() => { work(); return 0; });

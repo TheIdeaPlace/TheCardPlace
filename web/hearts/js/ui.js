@@ -163,6 +163,7 @@
   var handFocus = 0;
   var logFocus = 0;         // which log entry holds the tab stop
   var selected = {};        // card id -> true, while choosing a pass
+  var chosenIn = 0;     // the hand the choice belongs to
   var botTimer = null;
 
   /* ---------------- the announcer ---------------- */
@@ -292,11 +293,25 @@
     return pace < 0 && !!server && !stopped && state.phase === 'play' && state.turn !== mySeat;
   }
 
+  /* What the actions are for. They are drawn again only when this changes: the
+   * table changes each time anybody plays, and drawing a button again takes the
+   * keyboard off it. */
+  function actionsKey() {
+    if (stopped) return 'stopped';
+    if (waitingForMe()) return 'continue';
+    if (state.phase === 'passing') {
+      return passedIn(mySeat) ? 'passed' : 'pass:' + Object.keys(selected).length;
+    }
+    return state.phase;
+  }
+
+  var drawnActions = null;
+
   function renderActions() {
-    /* The button is kept from one card to the next. Rebuilding it would drop
-     * focus, and putting focus back would read "Continue" after every card. */
+    var key = actionsKey();
+    if (key === drawnActions) return;
+    drawnActions = key;
     if (waitingForMe()) {
-      if (el.actions.querySelector('.continue')) return;
       el.actions.innerHTML = '';
       el.actions.appendChild(button('Continue', function () { server.next(); },
         { primary: true, className: 'continue' }));
@@ -359,38 +374,10 @@
     el.actions.hidden = empty;
   }
 
-  /* Brings the hand up to date, keeping the button of every card still in it.
-   * A rebuilt button loses focus, and the table changes each time anybody plays,
-   * so a player reading their cards would be dropped out of them every time. */
-  function keepCards(fresh) {
-    var old = {}, ids = {};
-    fresh.forEach(function (b) { ids[b.dataset.id] = true; });
-    Array.prototype.slice.call(el.hand.children).forEach(function (n) {
-      if (n.dataset.id && ids[n.dataset.id]) old[n.dataset.id] = n;
-      else el.hand.removeChild(n);
-    });
-    fresh.forEach(function (b, i) {
-      var was = old[b.dataset.id];
-      if (was) {
-        Array.prototype.slice.call(was.attributes).forEach(function (a) {
-          if (!b.hasAttribute(a.name)) was.removeAttribute(a.name);
-        });
-        Array.prototype.slice.call(b.attributes).forEach(function (a) {
-          if (was.getAttribute(a.name) !== a.value) was.setAttribute(a.name, a.value);
-        });
-        b = was;
-      }
-      if (el.hand.children[i] !== b) el.hand.insertBefore(b, el.hand.children[i] || null);
-    });
-  }
-
   function renderHand() {
     var hand = state.players[mySeat].hand;
-    /* Cards come and go ahead of the one being read, so its place changes. */
-    var active = global.document.activeElement;
-    if (active && el.hand.contains(active)) {
-      hand.forEach(function (c, i) { if (c.id === active.dataset.id) handFocus = i; });
-    }
+    var held = SH.Focus.heldCard(el.hand, hand);
+    if (held >= 0) handFocus = held;
     if (hand.length && handFocus >= hand.length) handFocus = hand.length - 1;
 
     /* AN EMPTY HAND SAYS SO.
@@ -416,7 +403,7 @@
       G.legalPlays(state, mySeat).forEach(function (c) { legal[c.id] = true; });
     }
 
-    keepCards(hand.map(function (c, i) {
+    SH.Focus.keepCards(el.hand, hand.map(function (c, i) {
       var b = global.document.createElement('button');
       b.type = 'button';
       b.className = 'card' + (C.isRed(c) ? ' red' : '') +
@@ -769,6 +756,19 @@
     var cards = Object.keys(selected);
     var r = act({ type: 'pass', cards: cards });
     if (!r.ok) { say(r.reason, { assertive: true, request: true }); return; }
+  }
+
+  /* The choice is kept until the table has taken it, in case it says no. Then
+   * the card to wait on is one that is staying. */
+  function passTaken() {
+    /* The pass may have been missed altogether, by a dropped connection. */
+    if (state && state.dealNumber !== chosenIn) { selected = {}; chosenIn = state.dealNumber; }
+    if (!Object.keys(selected).length || !state ||
+        (state.phase === 'passing' && !passedIn(mySeat))) return;
+    var hand = state.players[mySeat].hand;
+    for (var i = 0; i < hand.length && hand[handFocus] && selected[hand[handFocus].id]; i++) {
+      handFocus = (handFocus + 1) % hand.length;
+    }
     selected = {};
   }
 
@@ -862,11 +862,13 @@
     pushLog('info', FAULT);
     var active = global.document.activeElement;
     var onAction = !!active && el.actions.contains(active);
+    var waited = SH.Focus.placed();
     render();
     say(FAULT, { assertive: true });
-    /* The control the player last used may have gone before the fault came. */
+    /* The control the player last used may have gone before the fault came, and
+     * the keyboard been put on a card to wait. */
     active = global.document.activeElement;
-    if (onAction || !active || active === global.document.body) {
+    if (onAction || waited || !active || active === global.document.body) {
       var again = el.actions.querySelector('button');
       if (again) again.focus();
     }
@@ -875,13 +877,9 @@
   function onTableChange() {
     state = SH.Table.view();
     if (!state) return;
+    passTaken();
     drain();
-    var active = global.document.activeElement;
-    var onContinue = !!active && active.classList.contains('continue');
-    var inHand = !!active && el.hand.contains(active);
     render();
-    /* The card that had focus has been played. */
-    var lost = inHand && !el.hand.contains(active);
 
     /* Focus moves when the GAME MOVED and the move is now ours.
      *
@@ -917,14 +915,9 @@
      * play and an interruption when you are reading the log — which is why it
      * is a setting in the other games and now here. */
     if (mine && moment !== lastMoment && settings.autofocus) focusForTurn();
-    /* Continue takes focus once, when the waiting starts. When it goes, focus
-     * can't stay on it, whatever the setting. */
-    else if (waitingForMe() ? !wasWaiting && settings.autofocus : onContinue) focusForTurn();
-    /* Nor on a card that has gone. With nothing to do yet, the next card has it. */
-    else if (lost) {
-      if (el.actions.querySelector('button')) focusForTurn();
-      else focusHand();
-    }
+    /* Continue takes focus once, when the waiting starts. */
+    else if (waitingForMe() && !wasWaiting && settings.autofocus) focusForTurn();
+    /* When what had focus has gone, shared/js/focus.js sees to it. */
     wasWaiting = waitingForMe();
     lastMoment = moment;
   }
@@ -976,10 +969,7 @@
    * player is simply left nowhere, with no way to know the game is waiting. */
   function focusForTurn() {
     if (!state) return;
-    var handPhase = (state.phase === 'passing' && !passedIn(mySeat)) ||
-      (state.phase === 'play' && state.turn === mySeat &&
-        el.hand.querySelector('.card:not([aria-disabled="true"])'));
-    if (handPhase && el.hand.querySelector('.card')) {
+    if (handPhase() && el.hand.querySelector('.card')) {
       /* Focus may already be on this card. Leaving it first has the card read,
        * which is how the player hears that the turn has come round. */
       if (el.hand.contains(global.document.activeElement)) global.document.activeElement.blur();
@@ -988,6 +978,25 @@
     }
     var b = el.actions.querySelector('button');
     if (b) b.focus();
+  }
+
+  function othersMoving() {
+    return !!server && pace === 0 && !stopped && whoActs() >= 0 && !(state.phase === 'passing'
+      ? !passedIn(mySeat) : state.turn === mySeat);
+  }
+
+  function handPhase() {
+    return (state.phase === 'passing' && !passedIn(mySeat)) ||
+      (state.phase === 'play' && state.turn === mySeat &&
+        !!el.hand.querySelector('.card:not([aria-disabled="true"])'));
+  }
+
+  /* Where somebody whose control has gone belongs: what there is to do, or the
+   * hand while others play. */
+  function home() {
+    if (!state || el['game-section'].hidden) return null;
+    return !handPhase() && el.actions.querySelector('button') ||
+      el.hand.querySelectorAll('.card')[handFocus] || null;
   }
 
   /* ONE table of review actions, named the same way in three places: the
@@ -1028,13 +1037,6 @@
 
     var inHand = e.target.classList && e.target.classList.contains('card');
 
-    /* A held key is one press. Focus goes from a card to Continue and stays
-     * there, so Enter repeating would play the rest of the trick. */
-    if (e.repeat && (e.key === 'n' || e.key === 'N' ||
-        (e.key === 'Enter' && (inHand || e.target.id === 'tool-next' || el.actions.contains(e.target))))) {
-      e.preventDefault();
-      return;
-    }
     if (inHand && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
       e.preventDefault();
       handFocus += e.key === 'ArrowRight' ? 1 : -1;
@@ -1044,6 +1046,9 @@
       focusHand();
       return;
     }
+
+    /* With one of these held the key is the browser's, not ours. */
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
 
     var k = (e.key || '').toLowerCase();
     /* N moves the game forward: deal the next hand, start the game, continue.
@@ -1065,7 +1070,7 @@
       return;
     }
 
-    if (KEYS[k] && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (KEYS[k]) {
       e.preventDefault();
       say(SAY[KEYS[k]](), { request: true });
     }
@@ -1668,6 +1673,7 @@
       }
     });
     SH.Table.onFault(onFault);
+    SH.Focus.keep({ home: home, busy: othersMoving, hand: el.hand, actions: el.actions, log: el.log });
     SH.Table.onRejected(function (info) {
       /* The server said no. Said out loud and assertively, because the player
        * has just done something and nothing visible happened — silence there is

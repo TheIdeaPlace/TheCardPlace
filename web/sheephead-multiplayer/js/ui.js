@@ -88,6 +88,7 @@
   var lastSpoken = '';
   var handMode = 'idle';         // idle | play | bury
   var selected = {};             // card id -> true, while burying
+  var chosenIn = 0;     // the hand the choice belongs to
   var handFocus = 0;
   var logFocus = 0;
   var lastActionsKey = null;
@@ -168,6 +169,8 @@
       if (info && info.reason) alert_(sentence(info.reason));
       markRefused(info);
     });
+
+    SH.Focus.keep({ home: home, busy: othersMoving, hand: el.hand, actions: el.actions, log: el.log });
 
     loadSettings();
     el['setup-form'].addEventListener('submit', onStart);
@@ -472,7 +475,6 @@
     clearTimeout(timer);
     selected = {};
     handFocus = 0;
-    lastActionsKey = null;
     /* Rule changes made mid-game take effect here, at a hand boundary, never part
      * way through a hand already being scored under the old rules.
      *
@@ -500,6 +502,10 @@
    * the server last sent. */
   function refresh() {
     state = SH.Table.view();
+    /* A choice of cards is kept until the table has taken it, in case it says no. */
+    if (state && !(state.phase === 'bury' && state.picker === mySeat)) selected = {};
+    /* The move may have been missed altogether, by a dropped connection. */
+    if (state && state.handNumber !== chosenIn) { selected = {}; chosenIn = state.handNumber; }
     return state;
   }
 
@@ -596,7 +602,10 @@
   /* The main loop: render, then either hand control to the player or let a
    * computer seat act after the configured pause. */
   function tick() {
+    /* Never two at once: the second would play the player's own card. */
+    clearTimeout(timer);
     render();
+    var fresh = newMoment();
 
     /* Online, pace is not this browser's to set.
      *
@@ -616,13 +625,13 @@
      * is not running one. */
     if (!SH.Table.isLocal()) {
       flush();
-      if (isHumanTurn()) focusForTurn();
+      if (isHumanTurn()) { if (fresh) focusForTurn(); }
       else if (state.phase === 'handOver') focusFirstAction();
       return;
     }
 
     if (state.phase === 'handOver') { flush(); focusFirstAction(); return; }
-    if (isHumanTurn()) { flush(); focusForTurn(); return; }
+    if (isHumanTurn()) { flush(); if (fresh) focusForTurn(); return; }
     if (settings.pace < 0) { flush(); focusFirstAction(); return; }
     // Batching a run of plays into one message exists to stop them cutting each
     // other off mid-word, which is a problem at instant speed and only there.
@@ -1083,6 +1092,7 @@
       el['table-code-actions'].hidden = false;
     }
     render();
+    newMoment();       // so the next time the table is sent isn't taken for a turn
     flush();
   }
 
@@ -1737,6 +1747,19 @@
     return 'card' + (C.isTrump(c) ? ' trump' : '') + ((c.s === 'H' || c.s === 'D') ? ' red' : '');
   }
 
+  /* Why a card can't be used now, on the card itself. It names nobody, because
+   * the card being read is kept while the others play, and a name that changes
+   * with each turn has the whole card read out again. The heading and W say who
+   * it is. */
+  function cardIdle() {
+    if (!isHumanTurn()) {
+      if (state.phase === 'pick') return 'for review while the others decide whether to pick';
+      if (state.phase === 'bury') return 'for review while the picker buries';
+      if (state.phase === 'play') return 'not your turn yet';
+    }
+    return W.idle(state, mySeat);
+  }
+
   function renderHand() {
     handMode = 'idle';
     if (state.phase === 'bury' && state.picker === mySeat) handMode = 'bury';
@@ -1761,8 +1784,8 @@
     // the ones you may not. Purely visual: the labels already say which is which.
     el.hand.classList.toggle('choosing', handMode === 'play');
 
-    el.hand.innerHTML = '';
     if (!hand.length) {
+      el.hand.innerHTML = '';
       var p = document.createElement('p');
       p.className = 'hint';
       p.textContent = 'No cards left.';
@@ -1770,19 +1793,21 @@
       return;
     }
 
+    var held = SH.Focus.heldCard(el.hand, hand);
+    if (held >= 0) handFocus = held;
     if (handFocus >= hand.length) handFocus = hand.length - 1;
     if (handFocus < 0) handFocus = 0;
 
     // Start the player on a card the rules actually allow, rather than making
     // them arrow past cards that have already been ruled out. They can still
     // reach every card to review it.
-    if (handMode === 'play' && !legalIds[hand[handFocus].id]) {
+    if (held < 0 && handMode === 'play' && !legalIds[hand[handFocus].id]) {
       for (var f = 0; f < hand.length; f++) {
         if (legalIds[hand[f].id]) { handFocus = f; break; }
       }
     }
 
-    hand.forEach(function (c, i) {
+    SH.Focus.keepCards(el.hand, hand.map(function (c, i) {
       var b = document.createElement('button');
       b.type = 'button';
       var isPartnerCard = partnerRule && c.id === G.PARTNER_CARD;
@@ -1811,13 +1836,15 @@
         label += ', cannot be played, ' + G.illegalReason(state, mySeat, c.id);
       } else if (handMode === 'idle') {
         b.setAttribute('aria-disabled', 'true');
-        label += ', ' + W.idle(state, mySeat);
+        label += ', ' + cardIdle();
       }
       b.setAttribute('aria-label', label);
-      b.addEventListener('click', function () { activateCard(c.id, i); });
-      b.addEventListener('focus', function () { handFocus = i; retab(); });
-      el.hand.appendChild(b);
-    });
+      /* Asked each time, because the button outlives its place in the hand. */
+      var place = function () { return [].indexOf.call(el.hand.children, b); };
+      b.addEventListener('click', function () { activateCard(c.id, place()); });
+      b.addEventListener('focus', function () { handFocus = place(); retab(); });
+      return b;
+    }));
   }
 
   function retab() {
@@ -2039,7 +2066,6 @@
     if (ids.length !== d.blind) { alert_('Select exactly ' + d.blind + ' cards.'); return; }
     if (!SH.Table.act({ type: 'bury', cards: ids }).ok) { alert_('Those cards could not be buried.'); return; }
     refresh();
-    selected = {};
     handFocus = 0;
     drain();
     tick();
@@ -2063,14 +2089,64 @@
     return true;
   }
 
+  /* Picking is decided with the buttons. Burying and playing, with the cards. */
+  function buttonPhase() { return state.phase === 'pick'; }
+
+  /* Where the player's move is made. The last resort matters as much as the
+   * rest: with no card to land on, it is the action area rather than nowhere. */
+  function turnControl() {
+    return !buttonPhase() && el.hand.querySelectorAll('.card')[handFocus] ||
+      el.actions.querySelector('button');
+  }
+
+  /* The turn focus was last moved for. Online this is asked again whenever the
+   * table changes, and somebody sitting down is not a new turn. */
+  var lastMoment = '';
+
+  function newMoment() {
+    var moment = [state.phase, state.turn, state.handNumber, state.countStage,
+      state.players[mySeat].hand.length, (state.trick || []).length, isHumanTurn()].join('|');
+    var isNew = moment !== lastMoment;
+    lastMoment = moment;
+    return isNew;
+  }
+
   function focusForTurn() {
     if (!mayTakeFocus()) return;
-    if (state.phase === 'pick') {
-      var b = el.actions.querySelector('button');
-      if (b) b.focus();
-      return;
+    var cards = el.hand.querySelectorAll('.card');
+    /* Start on a card that can be played, though another was being read. */
+    if (handMode === 'play' && cards[handFocus] &&
+        cards[handFocus].getAttribute('aria-disabled') === 'true') {
+      for (var i = 0; i < cards.length; i++) {
+        if (cards[i].getAttribute('aria-disabled') !== 'true') { handFocus = i; break; }
+      }
     }
-    focusCard(handFocus);
+    var to = turnControl();
+    if (!to) return;
+    /* Focus may already be on this card. Leaving it first has the card read,
+     * which is how the player hears that the turn has come round. */
+    if (to === document.activeElement) to.blur();
+    to.focus();
+  }
+
+  /* Is a computer player in this tab the next to move? */
+  function othersDue() {
+    return !!state && SH.Table.isLocal() && state.phase !== 'idle' &&
+      state.phase !== 'handOver' && !isHumanTurn();
+  }
+
+  function othersMoving() { return settings.pace === 0 && othersDue(); }
+
+  /* Where somebody whose control has gone belongs: what there is to do, or the
+   * hand while others play. */
+  function home() {
+    if (!state || el['game-section'].hidden) return null;
+    if (isHumanTurn()) return turnControl();
+    if (state.phase === 'handOver' ||
+      (SH.Table.isLocal() && settings.pace < 0)) {
+      return el.actions.querySelector('button');
+    }
+    return el.hand.querySelectorAll('.card')[handFocus] || null;
   }
 
   /* Only claim focus when the action area has actually changed. Otherwise
@@ -2140,6 +2216,7 @@
     }
     if (k === 'g') { e.preventDefault(); focusLogEntry(0); return; }
     if (k === 'e') { e.preventDefault(); openExport(); return; }
+    if (k === 'b') { e.preventDefault(); openBug(); return; }
 
     var map = { h: 'hand', t: 'trick', l: 'last', s: 'score', p: 'teams', c: 'count',
       o: 'order', w: 'who', r: 'repeat' };
@@ -2252,7 +2329,6 @@
     var back = dialogReturn;
     dialogReturn = null;
     if (back && back.isConnected !== false && document.contains(back)) back.focus();
-    else if (state && !el['game-section'].hidden) focusForTurn();
   }
 
   /* Move from one help dialog straight to the other, keeping the element that
@@ -2496,10 +2572,12 @@
     saveSettings();
     applySkin();          // presentation only, so it applies with or without a game
     if (!state) return;
-    var fresh = readForm();
+    var fresh = readForm(), waited = settings.pace < 0;
     ['pace', 'verbose', 'autofocus', 'skin', 'layout'].forEach(function (k) { settings[k] = fresh[k]; });
     RULE_FIELDS.forEach(function (k) { settings[k] = fresh[k]; });
-    render();
+    /* Nothing was going to move until Continue, and it may have gone. */
+    if (waited && settings.pace >= 0 && othersDue()) tick();
+    else render();
   }
 
   function resetSettings() {
