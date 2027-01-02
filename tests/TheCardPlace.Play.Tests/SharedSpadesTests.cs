@@ -139,6 +139,56 @@ public class SharedSpadesTests
     public void The_warm_up_runs() => SharedSpadesEngine.WarmUp();
 
     [Fact]
+    public void A_fault_while_choosing_a_bid_stops_the_table()
+    {
+        var settings = Table.Settings(GameKind.Spades);
+        var speaker = new RecordingSpeaker();
+        var engine = new SharedSpadesEngine(0);
+        var s = new SpadesSession(settings, new Announcer(settings.Announcements, speaker), engine, new RandomSource(5));
+        s.Start();
+        Assert.True(s.IsMyTurn);
+        engine.Table.Engine.Execute("SH.Host.legal = function () { throw new Error('broken on purpose'); };");
+        // The bid changes nothing until it is placed, so the answer kept from before is dropped here.
+        engine.Forget();
+        _ = s.Secondary;
+        Assert.True(s.IsBroken);
+        Assert.Single(speaker.Spoken, x => x.Text.Contains("fault", StringComparison.Ordinal));
+        s.Advance();
+        Assert.False(s.IsBroken);
+    }
+
+    /// <summary>A table whose first look fails, when there was one before it.</summary>
+    [Fact]
+    public void A_table_that_fails_to_open_leaves_the_last_one_to_draw()
+    {
+        var engine = new FailsSecondTime();
+        var first = engine.Make();
+        Assert.ThrowsAny<Exception>(engine.Make);
+        Assert.Null(engine.SeatToAct(first));
+        Assert.Equal("", engine.Say("status"));
+    }
+
+    private sealed class FailsSecondTime() : SharedEngine<SpadesState, SpadesAction>("spades", 0, null)
+    {
+        private int _made;
+        public SpadesState Make()
+        {
+            _made++;
+            return Open(SpadesGame.CreateGame(new SpadesConfig()), new { Names = new[] { "A", "B", "C", "D" } });
+        }
+        protected override void Fill(SpadesState state, int seat)
+        {
+            if (_made > 1) throw new InvalidOperationException("broken on purpose");
+        }
+        protected override WireAction Write(SpadesAction action) => new("unknown");
+        protected override SpadesAction? Read(WireAction action) => null;
+        public override int Seats(SpadesState state) => 4;
+        public override Occupant OccupantOf(SpadesState state, int seat) => Occupant.Bot;
+        public override EventLog Log(SpadesState state) => state.Log;
+        public override bool PausesBefore(SpadesState state, SpadesAction action) => false;
+    }
+
+    [Fact]
     public void A_fault_stops_the_table_and_a_new_game_recovers()
     {
         var settings = Table.Settings(GameKind.Spades);

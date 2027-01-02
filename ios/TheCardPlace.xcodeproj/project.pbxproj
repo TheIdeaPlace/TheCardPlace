@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		02CED6C1E7934CD42F9262AC /* ai.js in CopyFiles */ = {isa = PBXBuildFile; fileRef = 8E9FD899E5FACD31BBE51549 /* ai.js */; };
 		03D04F7FE8F58D9184B73A56 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 3F405F1AD88DD8A5285E1281 /* PrivacyInfo.xcprivacy */; };
 		044EB7E107C60C0C207EB597 /* SpadesEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 80D2E8566A843AA12886F46A /* SpadesEngine */; };
 		0D1B0DD6377E1CD0052394A7 /* Announcer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6568E1912006FA72B3DAA2C /* Announcer.swift */; };
@@ -20,18 +21,26 @@
 		21DA9E877DECAC80E270FA31 /* TheCardPlaceApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC4F04C6B855D0E3A80F318 /* TheCardPlaceApp.swift */; };
 		2262BAA9CA17B085FCFFF839 /* CardCore in Frameworks */ = {isa = PBXBuildFile; productRef = 804B934C94CDFE96A42467BF /* CardCore */; };
 		24337F4488D44EFC8D6ADC5D /* GameFramework.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF62EDB4F4ECA9FB6F1DE543 /* GameFramework.swift */; };
+		2767E621880E40F5D4879567 /* words.js in CopyFiles */ = {isa = PBXBuildFile; fileRef = F00E333AFA7A86816D3602DA /* words.js */; };
 		30DB4DC415FC689D02F002B1 /* CribbageSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = F892E0A3B6953A3B37E00A59 /* CribbageSession.swift */; };
 		30DE63C95BD191C9FC36BF38 /* ai.js in CopyFiles */ = {isa = PBXBuildFile; fileRef = A58832604A8B170EDF3DFEC0 /* ai.js */; };
+		44B44B0B7AE3983FFBE7B282 /* game.js in CopyFiles */ = {isa = PBXBuildFile; fileRef = B56A4421A81A64ACB515A0D7 /* game.js */; };
 		4594862BDB9DA6803DBF36D8 /* SheepheadSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C1A121D0F39113DF5761205 /* SheepheadSession.swift */; };
+		46B069A9F9FED3594AED1BA5 /* cards.js in CopyFiles */ = {isa = PBXBuildFile; fileRef = FC0DA83282464C2626642AF7 /* cards.js */; };
 		496BB1A9FB87352A35DDC99C /* view.js in CopyFiles */ = {isa = PBXBuildFile; fileRef = 2D5382023875362BDFA127C3 /* view.js */; };
 		53641618134321494D720AA1 /* EuchreTableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ACA079333595E3D760851C7 /* EuchreTableView.swift */; };
+		54460F55895B55CAB0E9E496 /* game.js in CopyFiles */ = {isa = PBXBuildFile; fileRef = FDE315E09A16796FC993D042 /* game.js */; };
 		56E5ABE0C3D57BE5FA5FF190 /* ScreenshotUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3126D727AE0DE59B7E914C00 /* ScreenshotUITests.swift */; };
+		5A3565B5DA0CE9E897F9309E /* ai.js in CopyFiles */ = {isa = PBXBuildFile; fileRef = 66D44AAA3B9CE8E941E8EF02 /* ai.js */; };
 		5C9E10A35902374CB686FEFB /* EuchreUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12686483D5D0F698A83F0DDE /* EuchreUITests.swift */; };
 		6710621CF6DA3E7983B4BA6C /* SpadesUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1F2D50DBA2115DF077A2CBF /* SpadesUITests.swift */; };
 		684B07A81624AD6E30F4A099 /* HeartsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7B915DFA27181FB20DE3E72 /* HeartsUITests.swift */; };
+		69BB5E6E745D35DD4BC7DE5C /* game.js in CopyFiles */ = {isa = PBXBuildFile; fileRef = E0D4D06CE8F734768D334361 /* game.js */; };
 		6FE6B97889EA9F7152F0E6FD /* Support.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FB405CFABFA389A83F32338 /* Support.swift */; };
 		701020222A6F2793F23BD557 /* HeartsEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 2F1430C82F0ADEA94DDEFC2D /* HeartsEngine */; };
+		74D46F82CBF87187A2713532 /* words.js in CopyFiles */ = {isa = PBXBuildFile; fileRef = B15BDA07C27247018F9C570F /* words.js */; };
 		76A28E8759EFF7A1058673AC /* host.js in CopyFiles */ = {isa = PBXBuildFile; fileRef = 024C005D84B30BA4318EFA38 /* host.js */; };
+		78013838671B8D0F9E87C617 /* cards.js in CopyFiles */ = {isa = PBXBuildFile; fileRef = 33394150DC9DCE09973B2057 /* cards.js */; };
 		7A5C6001BEA5A97745310177 /* HeartsSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D4B17D881934D07D0ACB538 /* HeartsSession.swift */; };
 		7EA39DEBBBE9B63351F7D039 /* EuchreEngine in Frameworks */ = {isa = PBXBuildFile; productRef = FF8822AA485B98E33343FB9C /* EuchreEngine */; };
 		7FC631EAFBD854F6C425510F /* cards.js in CopyFiles */ = {isa = PBXBuildFile; fileRef = 0CDDE8A872FB28D7B24B71C4 /* cards.js */; };
@@ -42,21 +51,27 @@
 		9B4D7AC30CD0ECCD6A1ECCDC /* words.js in CopyFiles */ = {isa = PBXBuildFile; fileRef = 2F2686D43A3A7FEAD2B2DAD1 /* words.js */; };
 		A0ABCA2FFFFB255D302AD5C4 /* CardViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56D7A10C049E156243B201A4 /* CardViews.swift */; };
 		ADE22543387CF20B20B0D221 /* SpadesTableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57A800EA1D2BAA0F0C050516 /* SpadesTableView.swift */; };
+		AEE942BD5988189341B5F544 /* view.js in CopyFiles */ = {isa = PBXBuildFile; fileRef = 284DF5C0E9BE1E9D115D0B74 /* view.js */; };
 		AF4AA9CD59F9CB5AEBD9D860 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AC3B197FBCAF26199F2B6EA /* AppSettings.swift */; };
 		B93E79FD2C9DF036FE4E993B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 6DD4E6714CC3174B232DEBED /* Assets.xcassets */; };
 		BD4A97F630CB9047000E9BD4 /* HeartsTableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 986C449B616F36A9A6F2C657 /* HeartsTableView.swift */; };
 		CA392FA9D7129DC260032F8C /* TableViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1BBA61E2564E73F4B2F1EB5 /* TableViews.swift */; };
 		CAF411616A5F1CD9894B8C89 /* cards.js in CopyFiles */ = {isa = PBXBuildFile; fileRef = 3045AA6266AFA0A1769FCE25 /* cards.js */; };
+		CC449BCE2FF80C26A4F624D8 /* words.js in CopyFiles */ = {isa = PBXBuildFile; fileRef = 2046603E1925178B689C9A5D /* words.js */; };
 		CD962E116E43E939B0DADFBD /* SettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 782EAA8D707D7B1CDA398041 /* SettingsViews.swift */; };
 		D2148FC7FB6B894695BAA5E7 /* HubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0FB2E6A85DBECE8E50C61F /* HubView.swift */; };
+		D527406AC23896C2BF76E00B /* view.js in CopyFiles */ = {isa = PBXBuildFile; fileRef = 1BEFAD1AA5C4082F8C1A05EF /* view.js */; };
 		DD213D0A75167E561B491CEF /* GameDispatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DD2B004D362E811BB4314AB /* GameDispatch.swift */; };
 		E3DB06EACCB615708A9736B4 /* game.js in CopyFiles */ = {isa = PBXBuildFile; fileRef = DE687503F6ABEA8D934019B5 /* game.js */; };
+		E662573CB650076AC5B8557D /* cards.js in CopyFiles */ = {isa = PBXBuildFile; fileRef = 7B1A54406238ADE580A5E8F9 /* cards.js */; };
 		E8408F656A481472872DE22F /* CribbageUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D40675BACF55461868978BF6 /* CribbageUITests.swift */; };
 		EA4E01BA6438A9D87189A9A2 /* words.js in CopyFiles */ = {isa = PBXBuildFile; fileRef = 17FA98B7332F2E3025F80309 /* words.js */; };
+		EF421E12EC46BE5221A6B651 /* ai.js in CopyFiles */ = {isa = PBXBuildFile; fileRef = 4C79E9E034A6A12A84FE8E60 /* ai.js */; };
 		F679BE676E4E95BAA1356F3A /* GameSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1728213A45508EF3E039CED4 /* GameSetupView.swift */; };
 		F6B04FED37E6547EB368D2CB /* SheepheadEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 03DB652110FE0CE3001F924F /* SheepheadEngine */; };
 		FB5C6E6A9E5B2C00099F9E31 /* CribbageEngine in Frameworks */ = {isa = PBXBuildFile; productRef = F94700B9513EA796740F09B3 /* CribbageEngine */; };
 		FC9DA9CE49EF9AB1B44A9D19 /* PaceGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C3065E85DB731AFD4F3A4B9 /* PaceGate.swift */; };
+		FD07A25F3677E27AA057E7A0 /* view.js in CopyFiles */ = {isa = PBXBuildFile; fileRef = B0DC9DA3C74653EC278F4053 /* view.js */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -73,28 +88,18 @@
 		067DD26AEF5C3A9BC62B504F /* CopyFiles */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
-			dstPath = rules/shared/js;
+			dstPath = rules/euchre/js;
 			dstSubfolderSpec = 7;
 			files = (
-				76A28E8759EFF7A1058673AC /* host.js in CopyFiles */,
+				5A3565B5DA0CE9E897F9309E /* ai.js in CopyFiles */,
+				E662573CB650076AC5B8557D /* cards.js in CopyFiles */,
+				44B44B0B7AE3983FFBE7B282 /* game.js in CopyFiles */,
+				D527406AC23896C2BF76E00B /* view.js in CopyFiles */,
+				CC449BCE2FF80C26A4F624D8 /* words.js in CopyFiles */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		452836E2A0CB2B41A9A06DF2 /* CopyFiles */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = rules/hearts/js;
-			dstSubfolderSpec = 7;
-			files = (
-				30DE63C95BD191C9FC36BF38 /* ai.js in CopyFiles */,
-				7FC631EAFBD854F6C425510F /* cards.js in CopyFiles */,
-				E3DB06EACCB615708A9736B4 /* game.js in CopyFiles */,
-				16DC7034729FA1CE86C2CB30 /* view.js in CopyFiles */,
-				9B4D7AC30CD0ECCD6A1ECCDC /* words.js in CopyFiles */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		8EB15162BA29732362EE001A /* CopyFiles */ = {
+		1EA4DAA2F5A0197E36BF5DDB /* CopyFiles */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
 			dstPath = rules/spades/js;
@@ -108,6 +113,58 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		452836E2A0CB2B41A9A06DF2 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = rules/shared/js;
+			dstSubfolderSpec = 7;
+			files = (
+				76A28E8759EFF7A1058673AC /* host.js in CopyFiles */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7180F932734534849F4F9030 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "rules/sheephead-multiplayer/js";
+			dstSubfolderSpec = 7;
+			files = (
+				02CED6C1E7934CD42F9262AC /* ai.js in CopyFiles */,
+				46B069A9F9FED3594AED1BA5 /* cards.js in CopyFiles */,
+				54460F55895B55CAB0E9E496 /* game.js in CopyFiles */,
+				AEE942BD5988189341B5F544 /* view.js in CopyFiles */,
+				74D46F82CBF87187A2713532 /* words.js in CopyFiles */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8EB15162BA29732362EE001A /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = rules/hearts/js;
+			dstSubfolderSpec = 7;
+			files = (
+				30DE63C95BD191C9FC36BF38 /* ai.js in CopyFiles */,
+				7FC631EAFBD854F6C425510F /* cards.js in CopyFiles */,
+				E3DB06EACCB615708A9736B4 /* game.js in CopyFiles */,
+				16DC7034729FA1CE86C2CB30 /* view.js in CopyFiles */,
+				9B4D7AC30CD0ECCD6A1ECCDC /* words.js in CopyFiles */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C48C630B6074C933F7334628 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "rules/cribbage-multiplayer/js";
+			dstSubfolderSpec = 7;
+			files = (
+				EF421E12EC46BE5221A6B651 /* ai.js in CopyFiles */,
+				78013838671B8D0F9E87C617 /* cards.js in CopyFiles */,
+				69BB5E6E745D35DD4BC7DE5C /* game.js in CopyFiles */,
+				FD07A25F3677E27AA057E7A0 /* view.js in CopyFiles */,
+				2767E621880E40F5D4879567 /* words.js in CopyFiles */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -117,29 +174,40 @@
 		12686483D5D0F698A83F0DDE /* EuchreUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EuchreUITests.swift; sourceTree = "<group>"; };
 		1728213A45508EF3E039CED4 /* GameSetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameSetupView.swift; sourceTree = "<group>"; };
 		17FA98B7332F2E3025F80309 /* words.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = words.js; sourceTree = "<group>"; };
+		1BEFAD1AA5C4082F8C1A05EF /* view.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = view.js; sourceTree = "<group>"; };
+		2046603E1925178B689C9A5D /* words.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = words.js; sourceTree = "<group>"; };
 		22AD0206ACBAF4A849EA37DF /* EuchreSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EuchreSession.swift; sourceTree = "<group>"; };
+		284DF5C0E9BE1E9D115D0B74 /* view.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = view.js; sourceTree = "<group>"; };
 		2D4B17D881934D07D0ACB538 /* HeartsSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeartsSession.swift; sourceTree = "<group>"; };
 		2D5382023875362BDFA127C3 /* view.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = view.js; sourceTree = "<group>"; };
 		2DD2B004D362E811BB4314AB /* GameDispatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameDispatch.swift; sourceTree = "<group>"; };
 		2F2686D43A3A7FEAD2B2DAD1 /* words.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = words.js; sourceTree = "<group>"; };
 		3045AA6266AFA0A1769FCE25 /* cards.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = cards.js; sourceTree = "<group>"; };
 		3126D727AE0DE59B7E914C00 /* ScreenshotUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotUITests.swift; sourceTree = "<group>"; };
+		33394150DC9DCE09973B2057 /* cards.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = cards.js; sourceTree = "<group>"; };
 		3F405F1AD88DD8A5285E1281 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		3FE0B1F95772E2B4F7FAF40A /* GameKind.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameKind.swift; sourceTree = "<group>"; };
 		4AC3B197FBCAF26199F2B6EA /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
+		4C79E9E034A6A12A84FE8E60 /* ai.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = ai.js; sourceTree = "<group>"; };
 		4FB405CFABFA389A83F32338 /* Support.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Support.swift; sourceTree = "<group>"; };
 		56D7A10C049E156243B201A4 /* CardViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardViews.swift; sourceTree = "<group>"; };
 		57A800EA1D2BAA0F0C050516 /* SpadesTableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpadesTableView.swift; sourceTree = "<group>"; };
 		5C1A121D0F39113DF5761205 /* SheepheadSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheepheadSession.swift; sourceTree = "<group>"; };
 		6284FE9672EEC78FAC340259 /* view.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = view.js; sourceTree = "<group>"; };
+		66D44AAA3B9CE8E941E8EF02 /* ai.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = ai.js; sourceTree = "<group>"; };
 		6DD4E6714CC3174B232DEBED /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		782EAA8D707D7B1CDA398041 /* SettingsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViews.swift; sourceTree = "<group>"; };
+		7B1A54406238ADE580A5E8F9 /* cards.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = cards.js; sourceTree = "<group>"; };
 		7C3065E85DB731AFD4F3A4B9 /* PaceGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaceGate.swift; sourceTree = "<group>"; };
 		8602CF05508133DEC369F2C7 /* SheepheadTableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheepheadTableView.swift; sourceTree = "<group>"; };
+		8E9FD899E5FACD31BBE51549 /* ai.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = ai.js; sourceTree = "<group>"; };
 		986C449B616F36A9A6F2C657 /* HeartsTableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeartsTableView.swift; sourceTree = "<group>"; };
 		A58832604A8B170EDF3DFEC0 /* ai.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = ai.js; sourceTree = "<group>"; };
 		A74F64855AE4FE38230E265E /* ai.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = ai.js; sourceTree = "<group>"; };
 		AAF045FB25E4ADB2CA67D558 /* CribbageTableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CribbageTableView.swift; sourceTree = "<group>"; };
+		B0DC9DA3C74653EC278F4053 /* view.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = view.js; sourceTree = "<group>"; };
+		B15BDA07C27247018F9C570F /* words.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = words.js; sourceTree = "<group>"; };
+		B56A4421A81A64ACB515A0D7 /* game.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = game.js; sourceTree = "<group>"; };
 		BA5231380811FB9C801986A6 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		BB6CB4BC18B0E968DDB2B545 /* CardGamesKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CardGamesKit; path = CardGamesKit; sourceTree = SOURCE_ROOT; };
 		CDA075E69F49B49AAB03E8E2 /* SheepheadUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheepheadUITests.swift; sourceTree = "<group>"; };
@@ -153,11 +221,15 @@
 		DD5AD5793B1079389C52FE43 /* SpadesSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpadesSession.swift; sourceTree = "<group>"; };
 		DE687503F6ABEA8D934019B5 /* game.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = game.js; sourceTree = "<group>"; };
 		DEC4F04C6B855D0E3A80F318 /* TheCardPlaceApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TheCardPlaceApp.swift; sourceTree = "<group>"; };
+		E0D4D06CE8F734768D334361 /* game.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = game.js; sourceTree = "<group>"; };
 		E4EB3787343047BF5830E8D3 /* HelpViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelpViews.swift; sourceTree = "<group>"; };
 		E7B915DFA27181FB20DE3E72 /* HeartsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeartsUITests.swift; sourceTree = "<group>"; };
+		F00E333AFA7A86816D3602DA /* words.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = words.js; sourceTree = "<group>"; };
 		F1BBA61E2564E73F4B2F1EB5 /* TableViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TableViews.swift; sourceTree = "<group>"; };
 		F6568E1912006FA72B3DAA2C /* Announcer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Announcer.swift; sourceTree = "<group>"; };
 		F892E0A3B6953A3B37E00A59 /* CribbageSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CribbageSession.swift; sourceTree = "<group>"; };
+		FC0DA83282464C2626642AF7 /* cards.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = cards.js; sourceTree = "<group>"; };
+		FDE315E09A16796FC993D042 /* game.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = game.js; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -178,6 +250,14 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		06B3709B2CABDDD018810B18 /* sheephead-multiplayer */ = {
+			isa = PBXGroup;
+			children = (
+				E218AF2A0835C32E3854865D /* sheephead rules */,
+			);
+			path = "sheephead-multiplayer";
+			sourceTree = "<group>";
+		};
 		1007CC40B8453EF9D5317139 /* TheCardPlace */ = {
 			isa = PBXGroup;
 			children = (
@@ -278,6 +358,19 @@
 			path = Hub;
 			sourceTree = "<group>";
 		};
+		578D0BBDA341C9E4E7A4C792 /* euchre rules */ = {
+			isa = PBXGroup;
+			children = (
+				66D44AAA3B9CE8E941E8EF02 /* ai.js */,
+				7B1A54406238ADE580A5E8F9 /* cards.js */,
+				B56A4421A81A64ACB515A0D7 /* game.js */,
+				1BEFAD1AA5C4082F8C1A05EF /* view.js */,
+				2046603E1925178B689C9A5D /* words.js */,
+			);
+			name = "euchre rules";
+			path = js;
+			sourceTree = "<group>";
+		};
 		6C1D31BF744EFAEB48A645D7 /* Spades */ = {
 			isa = PBXGroup;
 			children = (
@@ -285,6 +378,14 @@
 				57A800EA1D2BAA0F0C050516 /* SpadesTableView.swift */,
 			);
 			path = Spades;
+			sourceTree = "<group>";
+		};
+		A1F153519A179CBD80DB7965 /* euchre */ = {
+			isa = PBXGroup;
+			children = (
+				578D0BBDA341C9E4E7A4C792 /* euchre rules */,
+			);
+			path = euchre;
 			sourceTree = "<group>";
 		};
 		A28298A975DFF33808FD61CB /* TheCardPlaceUITests */ = {
@@ -355,6 +456,14 @@
 			path = Sheephead;
 			sourceTree = "<group>";
 		};
+		CF8B2AD48788C94BE72CE6FD /* cribbage-multiplayer */ = {
+			isa = PBXGroup;
+			children = (
+				E14EFF159D49217C45E50770 /* cribbage rules */,
+			);
+			path = "cribbage-multiplayer";
+			sourceTree = "<group>";
+		};
 		D0A2C4871DA1AF1E463DBF7E /* spades rules */ = {
 			isa = PBXGroup;
 			children = (
@@ -371,8 +480,11 @@
 		D5CAF921F8445E646D218782 /* web */ = {
 			isa = PBXGroup;
 			children = (
+				CF8B2AD48788C94BE72CE6FD /* cribbage-multiplayer */,
+				A1F153519A179CBD80DB7965 /* euchre */,
 				1204656A463E2A40458A9E79 /* hearts */,
 				47A7ACECC2BD771F279223BE /* shared */,
+				06B3709B2CABDDD018810B18 /* sheephead-multiplayer */,
 				DA419C45F1110B0F72D2D341 /* spades */,
 			);
 			path = web;
@@ -384,6 +496,32 @@
 				D0A2C4871DA1AF1E463DBF7E /* spades rules */,
 			);
 			path = spades;
+			sourceTree = "<group>";
+		};
+		E14EFF159D49217C45E50770 /* cribbage rules */ = {
+			isa = PBXGroup;
+			children = (
+				4C79E9E034A6A12A84FE8E60 /* ai.js */,
+				33394150DC9DCE09973B2057 /* cards.js */,
+				E0D4D06CE8F734768D334361 /* game.js */,
+				B0DC9DA3C74653EC278F4053 /* view.js */,
+				F00E333AFA7A86816D3602DA /* words.js */,
+			);
+			name = "cribbage rules";
+			path = js;
+			sourceTree = "<group>";
+		};
+		E218AF2A0835C32E3854865D /* sheephead rules */ = {
+			isa = PBXGroup;
+			children = (
+				8E9FD899E5FACD31BBE51549 /* ai.js */,
+				FC0DA83282464C2626642AF7 /* cards.js */,
+				FDE315E09A16796FC993D042 /* game.js */,
+				284DF5C0E9BE1E9D115D0B74 /* view.js */,
+				B15BDA07C27247018F9C570F /* words.js */,
+			);
+			name = "sheephead rules";
+			path = js;
 			sourceTree = "<group>";
 		};
 		F4A94FE26FDCFAAFF09070CB /* Products */ = {
@@ -425,6 +563,9 @@
 				452836E2A0CB2B41A9A06DF2 /* CopyFiles */,
 				8EB15162BA29732362EE001A /* CopyFiles */,
 				067DD26AEF5C3A9BC62B504F /* CopyFiles */,
+				1EA4DAA2F5A0197E36BF5DDB /* CopyFiles */,
+				7180F932734534849F4F9030 /* CopyFiles */,
+				C48C630B6074C933F7334628 /* CopyFiles */,
 				174105543317E83FA95B149B /* Frameworks */,
 			);
 			buildRules = (

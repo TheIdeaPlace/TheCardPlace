@@ -53,7 +53,7 @@ public abstract class SharedEngine<TState, TAction> : IGameEngine<TState, TActio
     /// A question for the rules. They should always have an answer, so an exception means the table
     /// can't be trusted: it is reported once, and nothing more is asked of this table.
     /// </summary>
-    private T Ask<T>(Func<T> question, T otherwise)
+    protected T Ask<T>(Func<T> question, T otherwise)
     {
         if (_fault is not null) return otherwise;
         try { return question(); }
@@ -68,6 +68,9 @@ public abstract class SharedEngine<TState, TAction> : IGameEngine<TState, TActio
     /// <summary>The table's rules, for tests that break them on purpose.</summary>
     internal SharedRules Table => _rules;
 
+    /// <summary>Drops what was kept about this position, for the same tests.</summary>
+    internal void Forget() => _legal = null;
+
     /// <param name="state">An empty state, which this engine keeps filled in from now on.</param>
     /// <param name="config">The settings, named as the game's JavaScript names them.</param>
     /// <param name="occupants">Who sits where, or null for a person in seat 0 and the computer in the rest.</param>
@@ -80,7 +83,13 @@ public abstract class SharedEngine<TState, TAction> : IGameEngine<TState, TActio
         _heard = -1;
         _fault = null;
         _state = state;
-        Refresh();
+        try { Refresh(); }
+        catch (Exception ex)
+        {
+            // Whoever asked for the table still has the one before it, and the screen still asks about that.
+            _fault = ex.Message;
+            throw;
+        }
         return state;
     }
 
@@ -118,6 +127,7 @@ public abstract class SharedEngine<TState, TAction> : IGameEngine<TState, TActio
 
     public int? SeatToAct(TState state)
     {
+        if (_fault is not null) return null;
         Check(state);
         return Ask<int?>(() => _rules.SeatToAct is >= 0 and var seat ? seat : null, null);
     }
@@ -143,7 +153,7 @@ public abstract class SharedEngine<TState, TAction> : IGameEngine<TState, TActio
 
     // ---- what the screen asks ----
 
-    /// <summary>What the viewer may do now. Asked once for each position.</summary>
+    /// <summary>What the viewer may do now. Asked once for each position, and always through <see cref="Ask"/>.</summary>
     protected LegalMoves Legal => _legal ??= Parse<LegalMoves>(_rules.Legal(Viewer));
 
     /// <summary>Why the viewer can't play a card they hold, in the rule's words; null when they can.</summary>
