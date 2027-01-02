@@ -10,8 +10,8 @@ namespace TheCardPlace.Rules;
 /// <summary>
 /// One table of one game, run by the shared JavaScript rules (web/&lt;game&gt;/js). Everything in
 /// and out is JSON, exactly what web/shared/js/host.js describes. Not thread safe: use one
-/// instance from one thread at a time. A computer move can take a moment in Cribbage, so call
-/// <see cref="BotMove"/> away from the UI thread.
+/// instance from one thread at a time. The apps choose computer moves on the UI thread, so
+/// a slow <see cref="BotMove"/> holds up keys and the screen reader.
 /// </summary>
 public sealed class SharedRules
 {

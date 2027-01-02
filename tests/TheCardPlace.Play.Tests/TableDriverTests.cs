@@ -70,9 +70,15 @@ public class TableDriverTests
         // Seed 2: a computer player leads after the pass, so there is a pause before its play.
         var (s, _, _, _) = ui.Run(() => Table.Make<HeartsSession>(GameKind.Hearts, 2, Pace.Relaxed));
         ui.Run(() => { s.Start(); PassFor(s); });
-        await ui.Until(() => s.Gate.IsWaiting, "a pause before the computer's lead");
-        var played = ui.Run(() => s.State.Trick.Count);
-        ui.Run(() => s.Advance());
+        // Continue in the same step that sees the pause, or a busy machine can let it run out first.
+        var played = 0;
+        await ui.Until(() =>
+        {
+            if (!s.Gate.IsWaiting) return false;
+            played = s.State.Trick.Count;
+            s.Advance();
+            return true;
+        }, "a pause before the computer's lead");
         await ui.Until(() => s.State.Trick.Count > played || s.IsMyTurn, "the next play after Continue");
         Assert.True(ui.Run(() => s.State.Trick.Count >= played + 1 || s.State.TricksPlayed > 0));
     }
