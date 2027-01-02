@@ -91,7 +91,7 @@ public class ReviewTextTests
             SheepheadReview.Hand(state, 0));
         Assert.Equal("Ace of Spades, Spades fail, 11 points, from the blind", SheepheadReview.Describe(Cd("AS"), state, 0));
         Assert.Equal("You picked. Bury 2 cards.", SheepheadReview.Status(state, 0));
-        Assert.Equal("You picked and is burying.", SheepheadReview.Status(state, 1));
+        Assert.Equal("You picked and are burying.", SheepheadReview.Status(state, 1));
         Assert.Equal("You picked. Choose 2 cards to bury, then choose Bury.", SheepheadReview.Prompt(state, 0));
         Assert.Equal("From the blind: Ace of Spades, Ten of Spades.", state.Log.EventsFor(0)[^1].Text);
         Assert.Equal("You pick up the blind (2 cards).", state.Log.EventsFor(1)[^1].Text);

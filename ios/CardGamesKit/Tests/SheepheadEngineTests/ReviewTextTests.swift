@@ -81,7 +81,7 @@ final class ReviewTextTests: XCTestCase {
                        "From the blind: Ace of Spades, Ten of Spades. Then your hand. Your hand, 8 cards. Trump: Queen of Clubs, Jack of Diamonds. Non-trump: Ace of Clubs, Seven of Clubs, Ace of Spades, Ten of Spades, King of Spades, Nine of Hearts. Worth 41 points. You hold the Jack of Diamonds, the partner card, so you are playing alone.")
         XCTAssertEqual(SheepheadReview.describe(card("AS"), in: state, seat: 0), "Ace of Spades, Spades fail, 11 points, from the blind")
         XCTAssertEqual(SheepheadReview.status(state, seat: 0), "You picked. Bury 2 cards.")
-        XCTAssertEqual(SheepheadReview.status(state, seat: 1), "You picked and is burying.")
+        XCTAssertEqual(SheepheadReview.status(state, seat: 1), "You picked and are burying.")
         XCTAssertEqual(SheepheadReview.prompt(state, seat: 0), "You picked. Choose 2 cards to bury, then choose Bury.")
         XCTAssertEqual(state.log.events(for: 0).last?.text, "From the blind: Ace of Spades, Ten of Spades.")
         XCTAssertEqual(state.log.events(for: 1).last?.text, "You pick up the blind (2 cards).")
