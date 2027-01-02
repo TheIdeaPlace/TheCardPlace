@@ -26,5 +26,14 @@ public sealed class QuietListBox : ListBox
     {
         public override object? GetPattern(PatternInterface patternInterface) =>
             patternInterface == PatternInterface.SelectionItem ? null : base.GetPattern(patternInterface);
+
+        // A card's place is its place in the hand, not in the list: while focus moves off a card
+        // that has been played, the list still holds that card, and "1 of 14" was heard for the
+        // first of thirteen.
+        protected override int GetPositionInSetCore() =>
+            Item is HandItem { Position: > 0 } card ? card.Position : base.GetPositionInSetCore();
+
+        protected override int GetSizeOfSetCore() =>
+            Item is HandItem { Position: > 0 } card ? card.Count : base.GetSizeOfSetCore();
     }
 }

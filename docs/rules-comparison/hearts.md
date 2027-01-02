@@ -103,7 +103,7 @@ JS review text is in ui.js. Swift and C# keep it in the engine.
 
 ## A problem all three share
 
-**"Points so far" is wrong while the queen of spades is on the table.** All three look only at finished tricks, so they say "The queen of spades has not been played" when she has just been played to the current trick (ui.js:261-265; HeartsReview.swift:68-72; HeartsReview.cs:74-77). In Swift and C#, "Cards played" says "has gone" at the same moment, so the two reviews contradict each other.
+**"Points so far" is wrong while the queen of spades is on the table.** Fixed on the web and Windows: it now says "The queen of spades is in this trick" (`words.js`). The iPhone gets it when Hearts there moves to the shared rules. As first compared, all three looked only at finished tricks, so they say "The queen of spades has not been played" when she has just been played to the current trick (ui.js:261-265; HeartsReview.swift:68-72; HeartsReview.cs:74-77). In Swift and C#, "Cards played" says "has gone" at the same moment, so the two reviews contradict each other.
 
 ## Confirmed identical
 

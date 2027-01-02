@@ -6,14 +6,15 @@ Microsoft Store.
 
 The iPhone app is in [`ios/`](../ios) and the browser games are in [`web/`](../web).
 
-Nothing here wraps the web pages. The rules, the computer players and the words the games say are
-ported from the iOS engines in [`ios/CardGamesKit`](../ios/CardGamesKit), which are themselves
-ports of each browser game's `game.js` and `ai.js`. Every sentence a player hears is the same, character for character,
-on all three platforms. The screens are WPF on top of that.
+Nothing here wraps the web pages; the screens are WPF. Hearts runs the browser game's own rules,
+computer players and sentences, in a JavaScript engine inside the app
+([`SHARED-RULES.md`](SHARED-RULES.md)). The other four games still run C# engines ported from the
+iOS ones in [`ios/CardGamesKit`](../ios/CardGamesKit), and move to the shared rules one at a time.
 
 ## Building and running
 
-Needs the .NET 10 SDK. Nothing else: no Windows SDK, no NuGet packages in the app itself.
+Needs the .NET 10 SDK. Nothing else: no Windows SDK. The app's one NuGet package is Jint, the
+JavaScript engine for the shared rules.
 
 ```
 dotnet build TheCardPlace.slnx
@@ -26,7 +27,7 @@ dotnet run --project src/TheCardPlace
 dotnet test TheCardPlace.slnx --filter "Category!=UI"
 ```
 
-That runs the 532 tests that open no window. Each engine has the suites its browser and iOS
+That runs every test that opens no window. Each engine has the suites its browser and iOS
 originals have:
 
 - **a rules oracle** written as literal data;
@@ -58,6 +59,7 @@ dotnet test tests/TheCardPlace.UiTests -c Release
 ```
 src/TheCardPlace.Core        Card, Suit, Rank, events, seeded randomness, Pace, Prose, IGameEngine
 src/TheCardPlace.<Game>      the five engines (ENGINES.md is the contract); net10.0, no Windows types
+src/TheCardPlace.Rules       the shared JavaScript rules, run in Jint
 src/TheCardPlace.Play        everything about playing that is not drawing: the sessions, the
                              table driver, the announcer, the pace gate, settings, game catalog
 src/TheCardPlace             the WPF app: one window, the hub, the table, dialogs, themes

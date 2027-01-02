@@ -43,15 +43,17 @@ final class EuchreUITests: XCTestCase {
         app.assertControlBar()
 
         // Five cards, each saying where it sits, and the bidding under way;
-        // unless we dealt and a computer ordered the upcard up at once, in
-        // which case we already hold six and are choosing what to put back.
+        // unless a computer ordered the upcard up at once. Then we already
+        // hold six and are choosing what to put back, if we dealt, or the
+        // play has begun. If our partner went alone, the hand may even be over.
         if app.status(startsWith: "You took the upcard", timeout: 1) {
             XCTAssertEqual(app.handCards.count, 6)
             XCTAssert(app.handCards.matching(NSPredicate(format: "label CONTAINS %@", "card 1 of 6")).firstMatch.exists)
-        } else {
+        } else if !app.currentStatus.hasPrefix("Hand ") {
             XCTAssertEqual(app.handCards.count, 5)
             XCTAssert(app.handCards.matching(NSPredicate(format: "label CONTAINS %@", "card 1 of 5")).firstMatch.exists)
-            XCTAssert(app.status(startsWith: "Bidding"))
+            let status = app.currentStatus
+            XCTAssert(status.hasPrefix("Bidding") || status.contains("are trump"), "bidding or already playing: \(status)")
         }
         app.attachScreenshot("euchre-bidding", to: self)
 
@@ -102,9 +104,9 @@ final class EuchreUITests: XCTestCase {
             XCTAssert(app.staticTexts["The dealer's discard"].exists, "the face-down cards are shown once the hand is over")
             if sawTrumpLabel || newGameButton.exists { break outer }
             dealButton.tap()
-            // As at the first deal, a computer may order up before we look.
-            XCTAssert(app.status(startsWith: "Bidding") || app.status(startsWith: "You took the upcard", timeout: 1),
-                      "the next hand is dealt")
+            // Gone once the next hand is dealt, or back already if that hand
+            // was played without us; either way the loop reads what is there.
+            _ = dealButton.waitForNonExistence(timeout: 2)
         }
 
         XCTAssertGreaterThanOrEqual(handsFinished, 1)

@@ -39,6 +39,12 @@ public sealed class HandItem(string id) : Observable
     public string? Badge { get => _badge; private set => Set(ref _badge, value); }
     public HandCard Source { get; private set; } = null!;
 
+    /// <summary>The card's place in the hand, from 1, and how many the hand holds.</summary>
+    public int Position { get; private set; }
+    public int Count { get; private set; }
+
+    public void Place(int position, int count) => (Position, Count) = (position, count);
+
     public void Update(HandCard c)
     {
         Source = c;
@@ -48,6 +54,17 @@ public sealed class HandItem(string id) : Observable
         Chosen = c.Chosen;
         Badge = c.Badge;
     }
+}
+
+/// <summary>
+/// One line of the game log. A class rather than the text itself, and not a record: two lines with
+/// the same words are still two items. As plain text they were equal, so the list took the second
+/// for the first and gave it the first one's position.
+/// </summary>
+public sealed class LogLine(string text)
+{
+    public string Text { get; } = text;
+    public override string ToString() => Text;
 }
 
 public sealed class SeatItem(int seat) : Observable

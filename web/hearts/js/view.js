@@ -100,11 +100,9 @@
         occupant: p.occupant,
         score: p.score,
         handPoints: p.handPoints,
-        /* How many cards this seat has TAKEN, not which. Which cards a player
-         * has taken is public in principle — everybody watched every trick — but
-         * sending the pile costs nothing to withhold and the interface prints a
-         * count and a points total. What is genuinely needed is the points,
-         * which is below. */
+        /* Every card this seat has taken. Public: everybody watched every
+         * trick. "Cards played" counts them by suit. */
+        taken: copyCards(p.taken),
         takenCount: p.taken.length,
         takenPoints: SH.Game.pointsOf(p.taken),
         /* Public by construction: everybody watched the trick she fell in. The

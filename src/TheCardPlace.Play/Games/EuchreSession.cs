@@ -83,12 +83,12 @@ public sealed class EuchreSession : GameSession<EuchreState, EuchreAction>
 
     private string MakerName => State.Maker is int m ? Name(m) : "the maker";
 
-    public override string Status => EuchreReview.Status(State, Me);
+    protected override string StatusText => EuchreReview.Status(State, Me);
 
     /// <summary>Five, and six for the dealer while choosing what to put back.</summary>
     public override int HandCapacity => EuchreGame.HandSize + 1;
 
-    public override bool InProgress => State.Phase is not (EuchrePhase.GameOver or EuchrePhase.Idle);
+    protected override bool UnderWay => State.Phase is not (EuchrePhase.GameOver or EuchrePhase.Idle);
 
     /// <summary>
     /// The hand, trump first once there is a trump, otherwise by suit. Every card can be read in
@@ -214,7 +214,7 @@ public sealed class EuchreSession : GameSession<EuchreState, EuchreAction>
     /// The button that moves the game on. While the player bids it only says what to do: every
     /// bid, Pass included, is a choice beside it, so the N key can never pass by accident.
     /// </summary>
-    public override GameControl Primary => State.Phase switch
+    protected override GameControl PrimaryControl => State.Phase switch
     {
         EuchrePhase.Idle => Idle("Dealing"),
         EuchrePhase.Bid1 when !IsMyTurn => Waiting(WaitingFor("the table")),
@@ -234,7 +234,7 @@ public sealed class EuchreSession : GameSession<EuchreState, EuchreAction>
     /// two: the Go alone switch, a suit to call for each one that may be named, and Pass unless
     /// stick the dealer has reached the player.
     /// </summary>
-    public override IReadOnlyList<GameControl> Secondary
+    protected override IReadOnlyList<GameControl> SecondaryControls
     {
         get
         {
@@ -270,7 +270,7 @@ public sealed class EuchreSession : GameSession<EuchreState, EuchreAction>
         }
     }
 
-    public override IReadOnlyList<ReviewItem> Reviews =>
+    protected override IReadOnlyList<ReviewItem> ReviewItems =>
     [
         new("Hand", 'h', () => EuchreReview.Hand(State, Me)),
         new("Trick", 't', () => EuchreReview.Trick(State, Me)),
@@ -283,7 +283,7 @@ public sealed class EuchreSession : GameSession<EuchreState, EuchreAction>
         new("Status", null, () => Status),
     ];
 
-    public override void Activate(HandCard item)
+    protected override void Choose(HandCard item)
     {
         switch (State.Phase)
         {

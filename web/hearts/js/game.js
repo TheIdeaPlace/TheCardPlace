@@ -213,6 +213,9 @@
       if (!card) return { ok: false, reason: 'you do not hold that card' };
       chosen.push(card);
     }
+    /* Kept in the order they sit in the hand, so the sentence reads the way the
+     * hand does. */
+    chosen = state.players[seat].hand.filter(function (c) { return seen[c.id]; });
     state.passing[seat] = chosen;
 
     evTo(state, seat, 'you', 'You passed ' + listCards(chosen) + '.');
@@ -443,10 +446,12 @@
       scores: state.players.map(function (p) { return p.score; })
     });
 
-    ev(state, 'hand', 'Hand ' + state.dealNumber + ' over. ' +
-      state.players.map(function (p) {
-        return p.name + ' ' + p.handPoints;
-      }).join(', ') + '.');
+    /* The hand's points and then the running scores. Without the scores a player
+     * can't tell where anyone stands, or why the game just ended, without asking. */
+    ev(state, 'hand', 'Hand ' + state.dealNumber + ' over. This hand, ' +
+      listOf(state.players.map(function (p) { return p.name + ' ' + p.handPoints; })) +
+      '. Scores, ' +
+      listOf(state.players.map(function (p) { return p.name + ' ' + p.score; })) + '.');
 
     var target = targetOf(state);
     var over = state.players.some(function (p) { return p.score >= target; });
@@ -455,20 +460,25 @@
       var winners = state.players.filter(function (p) { return p.score === low; });
       state.winner = winners.length === 1 ? winners[0].index : -1;
       state.phase = 'gameOver';
+      /* 'hand' and not 'game': the web page interrupts for a 'game' line, and two
+       * in a row would cut this one off. */
+      ev(state, 'hand', listOf(state.players.filter(function (p) {
+        return p.score >= target;
+      }).map(function (p) { return p.name; })) + ' reached ' + target + ', so the game is over.');
       ev(state, 'game', winners.length === 1
         ? winners[0].name + ' wins with ' + low + '. Lowest score wins.'
-        : 'Tied on ' + low + ': ' + winners.map(function (p) { return p.name; }).join(' and ') + '.');
+        : 'Tied on ' + low + ': ' + listOf(winners.map(function (p) { return p.name; })) + '.');
     } else {
       state.phase = 'handOver';
     }
     return { ok: true };
   }
 
-  function listCards(cards) {
-    var names = cards.map(function (c) { return C.name(c); });
-    if (names.length <= 1) return names.join('');
-    return names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+  function listOf(items) {
+    if (items.length < 2) return items.join('');
+    return items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1];
   }
+  function listCards(cards) { return listOf(cards.map(C.name)); }
 
   /* ---------------- who is to move ---------------- */
 

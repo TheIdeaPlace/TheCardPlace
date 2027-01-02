@@ -24,7 +24,11 @@ public final class SharedRules {
     public init(game: String, scripts: URL, seed: UInt32? = nil) throws {
         guard let context = JSContext() else { throw Problem.script("no JavaScript context") }
         self.context = context
-        for file in ["cards", "game", "ai", "view"].map({ "\(game)/js/\($0).js" }) + ["shared/js/host.js"] {
+        // words.js holds a game's review sentences. Not every game has one yet.
+        let words = "\(game)/js/words.js"
+        let hasWords = FileManager.default.fileExists(atPath: scripts.appendingPathComponent(words).path)
+        for file in ["cards", "game", "ai", "view"].map({ "\(game)/js/\($0).js" })
+            + (hasWords ? [words] : []) + ["shared/js/host.js"] {
             let url = scripts.appendingPathComponent(file)
             guard let source = try? String(contentsOf: url, encoding: .utf8) else {
                 throw Problem.missingScript(file)
@@ -76,6 +80,13 @@ public final class SharedRules {
     /// away from the main actor.
     @discardableResult
     public func botMove() throws -> Int { try number("botMove") }
+
+    /// What the computer would do in a seat, as an action for `apply`, or "null" when it is not
+    /// on move.
+    public func decide(seat: Int) throws -> String { try text("decide", seat) }
+
+    /// A review sentence or the status line, by its name in the game's `words.js`, such as "hand".
+    public func say(_ which: String, seat: Int) throws -> String { try text("say", which, seat) }
 
     /// `{"cards":[…],"refusals":{"5H":"why not"},"bids":[…]}`: what a seat may do right now.
     public func legal(seat: Int) throws -> String { try text("legal", seat) }

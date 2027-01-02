@@ -19,7 +19,7 @@
 (function (global) {
   'use strict';
   var SH = global.SH = global.SH || {};
-  var G = SH.Game, AI = SH.AI, V = SH.View;
+  var G = SH.Game, AI = SH.AI, V = SH.View, W = SH.Words;
   var state = null;
   var OCCUPANTS = ['human', 'bot', 'away'];
 
@@ -125,6 +125,15 @@
       return AI.act(state);
     },
 
+    /* What the computer would do in a seat, without doing it, as an action for
+     * apply. null when the seat is not on move. An app that pauses before each
+     * computer move asks here, waits, and then applies. Only for games whose
+     * ai.js has decide. */
+    decide: function (seat) {
+      seatAt(table(), seat);
+      return text(G.seatToAct(state) === seat ? AI.decide(state, seat) : null);
+    },
+
     /* What a seat may do right now, in the engine's own words:
      *   cards     ids that may be played
      *   refusals  for every other card held, why not
@@ -148,6 +157,16 @@
 
     /* A screen should draw from this, never from a save. */
     view: function (seat) { seatAt(table(), seat); return text(V.forSeat(state, seat)); },
+
+    /* The review sentences and the status line, from words.js, where the game has
+     * one. `words` lists their names. A sentence is made from the seat's view, so
+     * it can't tell a seat more than it may see. */
+    words: function () { return text(W ? Object.keys(W) : []); },
+    say: function (which, seat) {
+      if (!W || !Object.prototype.hasOwnProperty.call(W, which)) throw new Error('this game has no "' + which + '" sentence');
+      seatAt(table(), seat);
+      return W[which](V.forSeat(state, seat), seat);
+    },
 
     /* What happened after `since` (-1 for everything), and where to ask from next
      * time. The position comes from the state because some engines strip event

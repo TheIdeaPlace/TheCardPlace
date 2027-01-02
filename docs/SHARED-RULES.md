@@ -5,8 +5,8 @@ game's `web/<game>/js/`) is the one copy of the rules, the computer players and 
 see. Windows and iOS run those files instead of their own C# and Swift versions. Screens, focus,
 speech, pace, storage and networking stay native.
 
-**Status:** proven for the rules on their own. No app uses them yet. The C# and Swift engines stay
-until each game's replacement has passed on that platform.
+**Status:** Hearts on Windows uses them. Every other game, and Hearts on iOS, still uses its own
+engine, which stays until its replacement has passed on that platform.
 
 ## Why JavaScript
 
@@ -64,12 +64,25 @@ JavaScript and C# were run on the same deals for all five games, and matched in 
 every computer decision. Swift was compared by reading. `docs/rules-comparison/` has each game's
 remaining differences, which are mostly wording, settings and bugs.
 
+## Hearts, the first game
+
+- `web/hearts/js/words.js` holds the review sentences and the status line, for the web page and the
+  apps. The wording is the Windows app's, which said the most.
+- `src/TheCardPlace.Play/Shared/SharedHeartsEngine.cs` runs the rules for the Windows table. It
+  fills in the screen's state from what the player's seat may see, so the screen already works from
+  what an online table would send.
+- `SharedHeartsTests` plays 40 whole games on the old and new engines together, from all four
+  seats, and compares every spoken line, review sentence and computer choice, and the refusals it
+  tries. They match. One refusal is known to differ and isn't tried: a pass with both a repeated
+  card and a card not held, which the screen can't send.
+- A computer move takes about 1 ms on a desktop PC. The first table in the packaged program took
+  0.6 to 0.85 seconds, so the app warms the rules up in the background once its window is open.
+- After a fault the table stops, says so, and offers a new game.
+
 ## Moving a game over
 
 1. Settle the differences listed for it in `docs/rules-comparison/`.
 2. Move its review sentences out of `ui.js` into a shared file, so the apps can use them.
 3. Put the app's screen on the shared rules, with its existing tests passing unchanged.
 4. Time the slowest computer move on a real phone.
-5. Ship the license notices for Jint (BSD-2-Clause) and its parser, Acornima (BSD-3-Clause), with
-   the Windows app.
-6. Keep the old engine for one release, then remove it.
+5. Keep the old engine for one release, then remove it.

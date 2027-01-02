@@ -244,33 +244,33 @@ public class EuchreSessionTests
     }
 
     [Fact]
-    public void While_the_partner_plays_alone_the_player_sits_out_and_watches()
+    public async Task While_the_partner_plays_alone_the_player_sits_out_and_watches()
     {
         // Seed 2 with these rules has a hand where Kelly's partner goes alone. At Wait for me the
         // table stops before each computer play, so the hand can be looked at while Kelly is out.
         var settings = Rules(stick: true, alone: true);
         settings.For(GameKind.Euchre).Pace = Pace.WaitForMe;
-        var (s, _, heard) = Make(2, settings);
-        s.Start();
+        // One thread, as in the window: otherwise each computer move waits for a free pool thread.
+        using var ui = new SingleThread();
+        var (s, _, heard) = ui.Run(() => Make(2, settings));
+        ui.Run(s.Start);
+        bool Found() => s.Gate.IsWaiting && s.State.Phase == EuchrePhase.Play && s.State.SittingOut == s.Me;
         var found = false;
-        for (var guard = 0; guard < 3000 && s.State.Phase != EuchrePhase.GameOver && !found; guard++)
+        for (var guard = 0; guard < 3000 && !found; guard++)
         {
-            if (s.Gate.IsWaiting)
+            await ui.Until(() => s.Gate.IsWaiting || s.BotsTask.IsCompleted, "the table moving on");
+            if (ui.Run(() => s.State.Phase == EuchrePhase.GameOver)) break;
+            found = ui.Run(Found);
+            if (found) break;
+            ui.Run(() =>
             {
-                if (s.State.Phase == EuchrePhase.Play && s.State.SittingOut == s.Me)
+                if (s.Gate.IsWaiting || s.State.Phase == EuchrePhase.HandOver) s.Advance();
+                else
                 {
-                    found = true;
-                    break;
+                    Assert.True(s.IsMyTurn, "the table stopped without it being the player's move: " + s.Status);
+                    MoveFor(s);
                 }
-                s.Advance();
-                Assert.True(SpinWait.SpinUntil(() => s.Gate.IsWaiting || s.BotsTask.IsCompleted, 5000), "the table did not move on");
-            }
-            else if (s.State.Phase == EuchrePhase.HandOver) s.Advance();
-            else
-            {
-                Assert.True(s.IsMyTurn, "the table stopped without it being the player's move: " + s.Status);
-                MoveFor(s);
-            }
+            });
         }
         Assert.True(found, "Kelly never sat out a hand");
         var partner = s.State.Players[2].Name;

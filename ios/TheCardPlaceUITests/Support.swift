@@ -49,6 +49,16 @@ extension XCUIApplication {
         return cards.first { !$0.label.contains("cannot be played") }
     }
 
+    /// The card has left the hand. If it hasn't, say what the app made of the
+    /// tap, so a refusal can be told from a tap that never arrived.
+    func assertPlayed(_ name: String, _ when: String, file: StaticString = #filePath, line: UInt = #line) {
+        let card = handCards.matching(NSPredicate(format: "label BEGINSWITH %@", name + ",")).firstMatch
+        if card.waitForNonExistence(timeout: 5) { return }
+        let last = staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Last announcement")).firstMatch
+        XCTFail("\(when): tapped the \(name) and it is still in the hand. Status: \(currentStatus) \(last.exists ? last.label : "no announcement")",
+                file: file, line: line)
+    }
+
     /// The status line's words, without the "Status. " prefix, or "" if the
     /// line is not on screen.
     var currentStatus: String {

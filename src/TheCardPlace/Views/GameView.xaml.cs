@@ -26,7 +26,7 @@ public partial class GameView : UserControl
     private readonly MainWindow _window;
     private readonly ObservableCollection<HandItem> _hand = [];
     private readonly ObservableCollection<SeatItem> _seats = [];
-    private readonly ObservableCollection<string> _log = [];
+    private readonly ObservableCollection<LogLine> _log = [];
     private readonly Dictionary<string, FrameworkElement> _secondary = [];
     private string _scoreShape = "", _historyShape = "";
     private bool _refreshQueued;
@@ -47,9 +47,9 @@ public partial class GameView : UserControl
         PreviewKeyDown += View_PreviewKeyDown;
         PreviewTextInput += View_PreviewTextInput;
         session.Changed += QueueRefresh;
-        // A turn's focus move waits for the redraw that goes with it, and runs inside it, after
-        // the hand and before the controls: the main button is renamed ("Play a card") only once
-        // focus has left it, so the rename isn't read out on the way to the cards.
+        // A turn's focus move waits for the redraw that goes with it, and runs inside it, before
+        // the other cards and the controls are renamed: "cannot be played" and "Play a card" land
+        // only once focus has left, so neither is read out on the way to the card.
         session.FocusCardRequested += id =>
         {
             _pendingFocus = () => FocusCard(id);
@@ -134,10 +134,9 @@ public partial class GameView : UserControl
             FocusChoices();
             focus = null;
         }
-        RefreshHand();
+        RefreshHand(turnMovesFocus: focus is not null);
         RefreshSeats();
         _pendingCard = null;
-        focus?.Invoke();
         RefreshControls();
         RefreshTable(ScoresList, ScoresGrid, Session.Scores, ref _scoreShape, _scores);
         ScoresLabel.Content = "_" + Session.Scores.Title.Replace("_", "__");
@@ -166,58 +165,63 @@ public partial class GameView : UserControl
         return i < 0 ? t : t.Insert(i, "_");
     }
 
-    private void RefreshHand()
+    /// <summary>
+    /// Brings the hand up to date, moving focus at most once: to the card the turn asked for when
+    /// <paramref name="turnMovesFocus"/>, or to another card when the one with focus is leaving.
+    /// Focus moves once every card is in place, and the card it goes to is the only old one
+    /// updated before it. The one it leaves is renamed or removed after, so a screen reader never
+    /// reads the wrong card, and focus never falls to the window, which JAWS would read whole.
+    /// </summary>
+    private void RefreshHand(bool turnMovesFocus)
     {
         var cards = Session.Hand;
-        var keep = new HashSet<string>(cards.Select(c => c.Id));
+        var byId = cards.ToDictionary(c => c.Id);
+        var asked = _pendingCard is { } p && byId.ContainsKey(p) ? p : null;
+        var focused = FocusedCard;
+        var leaving = focused is not null && !byId.ContainsKey(focused.Id) ? focused : null;
 
-        // If the card that has focus is about to go (played, thrown, buried), move focus first:
-        // to the card the turn has asked for, else the next card that stays, else the one before.
-        // Removing it first would drop focus onto the window for a moment, and JAWS reads the
-        // whole window.
-        if (HandList.IsKeyboardFocusWithin
-            && Keyboard.FocusedElement is ListBoxItem { DataContext: HandItem f }
-            && _hand.IndexOf(f) is var gone and >= 0
-            && !keep.Contains(f.Id))
+        string? target = null;
+        if (leaving is not null)
         {
-            var next = (_pendingCard is { } asked && keep.Contains(asked) ? _hand.FirstOrDefault(h => h.Id == asked) : null)
-                       ?? _hand.Skip(gone + 1).FirstOrDefault(h => keep.Contains(h.Id))
-                       ?? _hand.Take(gone).LastOrDefault(h => keep.Contains(h.Id));
-            if (next is not null)
-            {
-                FocusCard(next.Id);
-            }
-            else if (cards.Count > 0)
-            {
-                // A whole new hand (a new game mid-hand): add the new cards, focus one, and only
-                // then take the old ones away.
-                var old = _hand.Count;
-                foreach (var c in cards)
-                {
-                    var item = new HandItem(c.Id);
-                    item.Update(c);
-                    _hand.Add(item);
-                }
-                FocusCard(_pendingCard is { } id && keep.Contains(id) ? id : cards[0].Id);
-                for (var i = old - 1; i >= 0; i--) _hand.RemoveAt(i);
-                return;
-            }
-            else
-            {
-                // The button is renamed for what comes next ("Next", "Deal the next hand") before
-                // focus lands on it, so only its new name is read.
-                SetButton(PrimaryButton, Session.Gate.IsWaiting ? Session.ContinueControl : Session.Primary);
-                FocusPrimary();
-            }
+            // The turn's card, else the next card that stays, else the one before, else the first
+            // of a whole new hand. None when the hand is now empty.
+            var at = _hand.IndexOf(leaving);
+            target = asked
+                     ?? _hand.Skip(at + 1).FirstOrDefault(h => byId.ContainsKey(h.Id))?.Id
+                     ?? _hand.Take(at).LastOrDefault(h => byId.ContainsKey(h.Id))?.Id
+                     ?? cards.FirstOrDefault()?.Id;
         }
+        else if (turnMovesFocus) target = asked;
 
-        // Remove what has gone, insert what is new, keep the rest in place and update it.
+        // Everything in place, with the card that is leaving still there to hold focus. New cards
+        // come in complete. The focused card is never moved (a Euchre hand re-sorted once trump
+        // is named).
         for (var i = _hand.Count - 1; i >= 0; i--)
-            if (!keep.Contains(_hand[i].Id)) _hand.RemoveAt(i);
-        // In order without moving the focused card (a Euchre hand re-sorted once trump is named).
-        var focused = HandList.IsKeyboardFocusWithin && Keyboard.FocusedElement is ListBoxItem { DataContext: HandItem fi } ? fi.Id : null;
-        ListOrder.InOrder(cards.Select(c => c.Id).ToList(), () => _hand.Count, i => _hand[i].Id,
-            _hand.Move, (i, id) => _hand.Insert(i, new HandItem(id)), focused);
+            if (!byId.ContainsKey(_hand[i].Id) && _hand[i] != leaving) _hand.RemoveAt(i);
+        var order = cards.Select(c => c.Id).ToList();
+        if (leaving is not null) order.Insert(Math.Min(_hand.IndexOf(leaving), order.Count), leaving.Id);
+        ListOrder.InOrder(order, () => _hand.Count, i => _hand[i].Id, _hand.Move, (i, id) =>
+        {
+            var item = new HandItem(id);
+            item.Update(byId[id]);
+            _hand.Insert(i, item);
+        }, focused?.Id);
+        // Numbered before focus moves, without the card that is leaving.
+        for (var i = 0; i < cards.Count; i++) _hand.First(h => h.Id == cards[i].Id).Place(i + 1, cards.Count);
+
+        if (target is not null)
+        {
+            _hand.First(h => h.Id == target).Update(byId[target]);
+            FocusCard(target);
+        }
+        else if (leaving is not null)
+        {
+            // The button is renamed for what comes next ("Next", "Deal the next hand") before
+            // focus lands on it, so only its new name is read.
+            SetButton(PrimaryButton, Session.Gate.IsWaiting ? Session.ContinueControl : Session.Primary);
+            FocusPrimary();
+        }
+        if (leaving is not null) _hand.Remove(leaving);
         for (var i = 0; i < cards.Count; i++) _hand[i].Update(cards[i]);
     }
 
@@ -380,7 +384,7 @@ public partial class GameView : UserControl
             _log.Clear();
         }
         var fresh = log.Count - _log.Count;
-        for (var i = fresh - 1; i >= 0; i--) _log.Insert(0, log[i]);
+        for (var i = fresh - 1; i >= 0; i--) _log.Insert(0, new LogLine(log[i]));
     }
 
     // ---- focus ----
@@ -396,7 +400,15 @@ public partial class GameView : UserControl
         FocusCard(item.Id);
     }
 
-    public void FocusLog() => FocusList(LogList);
+    /// <summary>
+    /// G goes to the newest line every time. Going back to the line you were last on, however old,
+    /// is what Tab and the label's access key do.
+    /// </summary>
+    public void FocusLog()
+    {
+        if (LogList.Items.Count > 0) LogList.SelectedIndex = 0;
+        FocusList(LogList);
+    }
 
     private void FocusPrimary() => PrimaryButton.Focus();
 
@@ -421,6 +433,22 @@ public partial class GameView : UserControl
         if (HandList.ItemContainerGenerator.ContainerFromItem(item) is ListBoxItem c) c.Focus();
     }
 
+    /// <summary>
+    /// Tab goes back to the line of the log that was left. Once newer lines have pushed it out of
+    /// sight it has no element, and WPF would take the first line it finds instead. That focus is
+    /// turned down before it lands, so the first line is never read on the way. Only Tab is changed:
+    /// a click, or a screen reader that moves focus itself, asked for that very line.
+    /// </summary>
+    private void LogList_PreviewGotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        var fromInside = e.OldFocus is DependencyObject old && ItemsControl.ContainerFromElement(LogList, old) is not null;
+        if (fromInside || LogList.SelectedItem is not { } left || !Keyboard.IsKeyDown(Key.Tab)) return;
+        if (e.NewFocus is not ListBoxItem item || ReferenceEquals(item.DataContext, left)) return;
+        FocusList(LogList);
+        // If the line couldn't take focus, WPF's own choice goes ahead rather than Tab doing nothing.
+        e.Handled = LogList.IsKeyboardFocusWithin;
+    }
+
     private static void FocusList(ListBox list)
     {
         if (list.Items.Count == 0)
@@ -429,8 +457,10 @@ public partial class GameView : UserControl
             return;
         }
         if (list.SelectedIndex < 0) list.SelectedIndex = 0;
-        list.UpdateLayout();
+        // Laid out after the scroll, not before: a line out of sight has no element to take focus
+        // until then, and focus went nowhere without a word.
         list.ScrollIntoView(list.SelectedItem);
+        list.UpdateLayout();
         (list.ItemContainerGenerator.ContainerFromIndex(list.SelectedIndex) as UIElement)?.Focus();
     }
 
@@ -440,6 +470,8 @@ public partial class GameView : UserControl
     /// </summary>
     private void List_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
+        // The selected line is the one Tab goes back to, and focus set by a screen reader selects nothing.
+        if (ReferenceEquals(sender, LogList) && e.NewFocus is ListBoxItem line) line.IsSelected = true;
         if (sender is ListBox list && ReferenceEquals(e.NewFocus, list) && list.Items.Count > 0)
             Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
             {

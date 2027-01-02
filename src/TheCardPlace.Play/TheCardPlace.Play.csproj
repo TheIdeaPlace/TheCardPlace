@@ -10,6 +10,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\TheCardPlace.Core\TheCardPlace.Core.csproj" />
+    <ProjectReference Include="..\TheCardPlace.Rules\TheCardPlace.Rules.csproj" />
     <ProjectReference Include="..\TheCardPlace.Hearts\TheCardPlace.Hearts.csproj" />
     <ProjectReference Include="..\TheCardPlace.Spades\TheCardPlace.Spades.csproj" />
     <ProjectReference Include="..\TheCardPlace.Euchre\TheCardPlace.Euchre.csproj" />

@@ -74,12 +74,12 @@ public sealed class CribbageSession : GameSession<CribbageState, CribbageAction>
     private List<Card> LegalPlays => CribbageGame.LegalPlays(State, Me);
     private bool MustSayGo => State.Phase == CribbagePhase.Play && IsMyTurn && LegalPlays.Count == 0;
 
-    public override string Status => CribbageReview.Status(State, Me);
+    protected override string StatusText => CribbageReview.Status(State, Me);
 
     /// <summary>Six dealt; four kept after the throw.</summary>
     public override int HandCapacity => CribbageGame.Dealt;
 
-    public override bool InProgress => State.Phase is not (CribbagePhase.Idle or CribbagePhase.CutForDeal or CribbagePhase.GameOver);
+    protected override bool UnderWay => State.Phase is not (CribbagePhase.Idle or CribbagePhase.CutForDeal or CribbagePhase.GameOver);
 
     public override IReadOnlyList<HandCard> Hand
     {
@@ -245,7 +245,7 @@ public sealed class CribbageSession : GameSession<CribbageState, CribbageAction>
         ]).ToList(), NamedFrom: 2);
 
     /// <summary>Whatever moves the game on: Cut, Throw, Go, Next and Deal take turns here.</summary>
-    public override GameControl Primary => State.Phase switch
+    protected override GameControl PrimaryControl => State.Phase switch
     {
         CribbagePhase.Idle => Idle("Starting"),
         CribbagePhase.CutForDeal => new GameControl("Cut for deal", Cut, "cut", 'n'),
@@ -261,10 +261,10 @@ public sealed class CribbageSession : GameSession<CribbageState, CribbageAction>
         _ => new GameControl("Deal another game", NextHand, "deal", 'n'),
     };
 
-    public override IReadOnlyList<GameControl> Secondary =>
+    protected override IReadOnlyList<GameControl> SecondaryControls =>
         State.Phase == CribbagePhase.GameOver ? [new GameControl("Start over from the cut", NewGame, "new")] : [];
 
-    public override IReadOnlyList<ReviewItem> Reviews =>
+    protected override IReadOnlyList<ReviewItem> ReviewItems =>
     [
         new("Hand", 'h', () => CribbageReview.Hand(State, Me)),
         new("The play", 't', () => CribbageReview.Play(State, Me)),
@@ -277,7 +277,7 @@ public sealed class CribbageSession : GameSession<CribbageState, CribbageAction>
         new("Status", null, () => Status),
     ];
 
-    public override void Activate(HandCard item)
+    protected override void Choose(HandCard item)
     {
         switch (State.Phase)
         {
