@@ -42,3 +42,24 @@ jobs:
         with:
           name: cardplace-windows-test-results
           path: TestResults
+
+  # The same engines on the other kind of PC the app is made for. .NET compiles for it separately,
+  # and has given a wrong answer there that x64 never did.
+  arm64:
+    name: Engines on Arm64
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Build (warnings are errors)
+        run: dotnet build TheCardPlace.slnx -c Release
+      - name: The tests run as Arm64
+        shell: pwsh
+        run: |
+          $arch = (dotnet --info | Select-String 'RID:').Line
+          if ($arch -notmatch 'arm64') { throw "These tests would not run as Arm64: $arch" }
+      - name: Engine and session tests
+        run: dotnet test TheCardPlace.slnx -c Release --no-build --filter "Category!=UI"

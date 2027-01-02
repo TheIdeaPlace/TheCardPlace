@@ -15,7 +15,8 @@ public static class EuchreGame
     public const int HandSize = 5;
     public const int KittySize = 3;
 
-    public static int TeamOf(int i) => ((i % Seats) + Seats) % Seats % 2;
+    // Not % 2: .NET 10 can compile that, on Arm64, so that an odd seat gives -1.
+    public static int TeamOf(int i) => i & 1;
     public static int PartnerOf(int i) => (i + 2) % Seats;
 
     public static EuchreState CreateGame(EuchreConfig config)
@@ -268,7 +269,7 @@ public static class EuchreGame
             for (var k = 0; k < Seats; k++)
             {
                 var seat = (dealer + 1 + k) % Seats;
-                var n = order[(round + k) % 2];
+                var n = order[(round + k) & 1];
                 for (var x = 0; x < n; x++)
                 {
                     s.Players[seat].Hand.Add(deck[at]);
