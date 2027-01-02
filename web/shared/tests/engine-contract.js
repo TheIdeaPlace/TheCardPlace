@@ -45,7 +45,7 @@ const REQUIRED = [
   'seatToAct',    // whose move, or -1
   'canDeal',      // may a hand start right now
   'note',         // the room's own voice at the table
-  'vb'            // name a seat in prose
+  'vb'            // "has" or "have", to go with a seat's name
 ];
 
 const fails = [];
@@ -81,6 +81,13 @@ for (const g of GAMES) {
       'room.js both call it, so this game cannot be played over the wire.');
   }
   if (REQUIRED.some(fn => typeof G[fn] !== 'function')) continue;
+
+  /* room.js says "AnnAnn stopped responding" if this answers with the name. */
+  {
+    const named = { players: [{ name: 'You' }, { name: 'Ann' }] };
+    check(G.vb(named, 1, ' has', ' have') === ' has' && G.vb(named, 0, ' has', ' have') === ' have',
+      g.dir + ': SH.Game.vb does not choose the verb, so the room\'s sentences come out wrong');
+  }
 
   /* ---- seatToAct means the same thing everywhere -------------------------
    *

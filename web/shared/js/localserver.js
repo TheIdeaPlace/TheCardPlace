@@ -44,6 +44,8 @@
       rseed = (rseed * 1103515245 + 12345) & 0x7fffffff;
       return rseed / 0x7fffffff;
     }
+    /* Below zero, each card a computer player would play waits for next().
+     * Anything before the play, such as a bid or a pass, goes straight through. */
     var botDelay = opts.botDelay === undefined ? 300 : opts.botDelay;
     var state = G.createGame(opts.config);
 
@@ -148,10 +150,11 @@
      * throw — placeholder cards have no fields, so the hand simply evaluates to
      * nothing — it would quietly make the computer play badly, which is the kind
      * of bug that gets diagnosed as "the AI feels off" for a month. */
-    function pumpBots() {
+    function pumpBots(asked) {
       if (stopped || botTimer) return;
       var seat = G.seatToAct(state);
       if (seat < 0 || !seatIsBot(seat)) return;
+      if (botDelay < 0 && state.phase === 'play' && !asked) return;
 
       botTimer = later(function () {
         botTimer = null;
@@ -169,7 +172,7 @@
         }
         broadcast();
         pumpBots();
-      }, botDelay);
+      }, Math.max(0, botDelay));
     }
 
     /* An engine fault means the state is no longer trustworthy.
@@ -371,6 +374,9 @@
       start: function () {
         broadcast();
       },
+
+      /* Plays the computer card that is waiting, if there is one. */
+      next: function () { if (!wedged) pumpBots(true); },
 
       stop: function () {
         stopped = true;

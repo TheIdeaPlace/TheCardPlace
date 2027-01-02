@@ -88,6 +88,9 @@ jobs:
       - name: Reloading the page is not the end of the game
         run: node shared/tests/reload.js
 
+      - name: A table that waits, and one that stops
+        run: node shared/tests/waiting-table.js
+
       # Bytes, not text. Four regexes in this repository were written as a word
       # boundary and arrived as a literal backspace, so they matched nothing and
       # the assertions around them could never fail. Nothing else can see that:
@@ -189,6 +192,9 @@ jobs:
       - name: Shared keyboard
         run: npm run test:keys
 
+      - name: Wait for me to continue
+        run: npm run test:waiting
+
       - name: The log reads the same way everywhere
         run: npm run test:log
 
@@ -266,6 +272,9 @@ jobs:
 
       - name: Shared keyboard
         run: npm run test:keys
+
+      - name: Wait for me to continue
+        run: npm run test:waiting
 
       - name: The log reads the same way everywhere
         run: npm run test:log

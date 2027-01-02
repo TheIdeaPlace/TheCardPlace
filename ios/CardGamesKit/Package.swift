@@ -11,7 +11,7 @@ let package = Package(
     platforms: [.iOS(.v17), .macOS(.v14)],
     products: [.library(name: "CardCore", targets: ["CardCore"]),
                .library(name: "SharedRules", targets: ["SharedRules"]),
-               .library(name: "SharedHearts", targets: ["SharedHearts"])]
+               .library(name: "SharedTables", targets: ["SharedTables"])]
         + engines.map { .library(name: "\($0)Engine", targets: ["\($0)Engine"]) },
     targets: [
         .target(name: "CardCore"),
@@ -19,9 +19,10 @@ let package = Package(
         // The same JavaScript rules the web and Windows run, in JavaScriptCore.
         .target(name: "SharedRules"),
         .testTarget(name: "SharedRulesTests", dependencies: ["SharedRules"]),
-        // Hearts on those rules, as the app's screen uses it.
-        .target(name: "SharedHearts", dependencies: ["CardCore", "HeartsEngine", "SharedRules"]),
-        .testTarget(name: "SharedHeartsTests", dependencies: ["CardCore", "HeartsEngine", "SharedHearts", "SharedRules"]),
+        // The games that run on those rules so far, as the app's screens use them.
+        .target(name: "SharedTables", dependencies: ["CardCore", "HeartsEngine", "SharedRules", "SpadesEngine"]),
+        .testTarget(name: "SharedTablesTests",
+                    dependencies: ["CardCore", "HeartsEngine", "SharedRules", "SharedTables", "SpadesEngine"]),
     ]
     + engines.map { .target(name: "\($0)Engine", dependencies: ["CardCore"]) }
     + engines.map { .testTarget(name: "\($0)EngineTests", dependencies: [.target(name: "\($0)Engine")]) },

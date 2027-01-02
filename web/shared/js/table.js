@@ -41,6 +41,7 @@
   var pendingTimer = null;
   var listeners = [];
   var rejectHandlers = [];
+  var faultHandlers = [];
 
   /* How long a move may go unanswered before the player is told something is
    * wrong. Not a retry — a retry would risk the move landing twice — just an
@@ -285,6 +286,13 @@
       return;
     }
 
+    /* Only the table in this tab says this here. net.js keeps an online one. */
+    if (msg.type === 'fault') {
+      clearPending();
+      for (var i = 0; i < faultHandlers.length; i++) faultHandlers[i](msg);
+      return;
+    }
+
     if (msg.type === 'accepted') {
       // The view that carries the change may arrive separately; keep waiting for
       // it rather than declaring the move done on an acknowledgement alone.
@@ -326,6 +334,7 @@
 
   function onChange(fn) { listeners.push(fn); }
   function onRejected(fn) { rejectHandlers.push(fn); }
+  function onFault(fn) { faultHandlers.push(fn); }
 
   /* Local mode only: the raw state, for the few things that legitimately need it
    * — the AI, which must reason on full information, and the transcript, which
@@ -359,6 +368,7 @@
     pending: pending,
     onChange: onChange,
     onRejected: onRejected,
+    onFault: onFault,
     localState: localState,
     ANSWER_TIMEOUT: ANSWER_TIMEOUT
   };

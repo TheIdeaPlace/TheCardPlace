@@ -1,7 +1,7 @@
 import SwiftUI
 import CardCore
 import HeartsEngine
-import SharedHearts
+import SharedTables
 
 /// One game of hearts, from the person's chair, on the shared rules. Runs the
 /// computer players at the chosen pace, and turns every event into an

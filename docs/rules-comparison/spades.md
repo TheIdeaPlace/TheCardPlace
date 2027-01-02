@@ -14,6 +14,17 @@ File shorthand:
 - **Swift was read, not run:** there is no Swift compiler on this PC. Every statement about Swift below comes from its source.
 - App-level behavior (buttons, speech, focus) was read, not run.
 
+## Settled since
+
+Spades on every platform now runs the JavaScript rules, so the rows about the engines no longer
+apply. What was decided for the ones a player could notice:
+
+- **Rows 18, 23, 24, 25 and 26:** the Windows wording is used everywhere, and the rules keep the
+  cards played this hand.
+- **Rows 5, 7, 35 and 38:** fixed.
+- **Rows 1, 30, 31, 32 and 36:** not changed. Each platform keeps its own target scores, tables and
+  pause before a computer bids.
+
 ## Differences
 
 | # | Area | JavaScript | Swift | C# | Kind |

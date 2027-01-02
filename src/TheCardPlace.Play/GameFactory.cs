@@ -22,8 +22,11 @@ public static class GameFactory
     /// </summary>
     public static Task WarmUp() => Task.Run(() =>
     {
-        try { Shared.SharedHeartsEngine.WarmUp(); }
-        catch (Exception ex) { System.Diagnostics.Trace.WriteLine("Warm-up failed: " + ex.Message); }
+        foreach (var warm in new Action[] { Shared.SharedHeartsEngine.WarmUp, Shared.SharedSpadesEngine.WarmUp })
+        {
+            try { warm(); }
+            catch (Exception ex) { System.Diagnostics.Trace.WriteLine("Warm-up failed: " + ex.Message); }
+        }
     });
 
     public static IReadOnlyList<(string Heading, string Body)> Rules(GameKind kind) => kind switch

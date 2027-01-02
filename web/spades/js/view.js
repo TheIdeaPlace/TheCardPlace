@@ -132,6 +132,7 @@
         cards: copyTrick(state.lastTrick.cards),
         winner: state.lastTrick.winner
       } : null,
+      played: state.played ? copyCards(state.played) : undefined,
 
       scores: state.scores.slice(),
       bags: state.bags.slice(),
@@ -153,7 +154,7 @@
     /* Named so tests/projection.js can state what it has ruled on. Every
      * top-level key of the state must appear in exactly one of these. */
     SENT: ['phase', 'players', 'turn', 'leader', 'dealer', 'dealNumber',
-      'trick', 'tricksPlayed', 'spadesBroken', 'lastTrick', 'scores', 'bags',
+      'trick', 'tricksPlayed', 'spadesBroken', 'lastTrick', 'played', 'scores', 'bags',
       'history', 'winner', 'config'],
     WITHHELD: ['events', 'nextEventId']
   };

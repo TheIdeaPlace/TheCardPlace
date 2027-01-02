@@ -16,6 +16,7 @@
     "test:appearance": "node ../shared/tests/browser/appearance.js spades",
     "test:layout": "node ../shared/tests/browser/layout.js spades",
     "test:keys": "node ../shared/tests/browser/keys.js spades",
+    "test:waiting": "node ../shared/tests/browser/waiting.js spades",
     "test:log": "node ../shared/tests/browser/log.js spades",
     "test:uidom": "node tests/ui-dom.js",
     "test:renders": "node ../shared/tests/browser/renders.js spades"

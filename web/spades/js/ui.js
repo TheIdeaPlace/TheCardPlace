@@ -42,11 +42,13 @@
   var SH = global.SH = global.SH || {};
   var C = SH.Cards;
   var G = SH.Game;
+  var W = SH.Words;
 
   var el = {};
   var state = null;
   var mySeat = 0;
   var pace = 450;
+  var server = null;        // the table in this tab, or null at an online one
 
   /* SETTINGS, REMEMBERED — and there is ONE set of controls, in the dialog.
    *
@@ -235,106 +237,9 @@
 
   function myTeam() { return state ? state.players[mySeat].team : 0; }
 
-  function listOf(items) {
-    if (!items.length) return 'nothing';
-    if (items.length === 1) return items[0];
-    return items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1];
-  }
-
   function bidWord(b) { return b === null ? 'still to bid' : b === 0 ? 'nil' : String(b); }
 
-  /* The hand, grouped by suit.
-   *
-   * The trump suit is NAMED ONCE, at the end, rather than "trump" being appended
-   * to each of five spades. Thirteen card names is already forty seconds of
-   * speech; five repetitions of one word inside it is how a player stops
-   * listening. C.role() says "trump" where a single card is named on its own,
-   * which is where it is genuinely needed. */
-  function handText() {
-    var hand = state.players[mySeat].hand;
-    if (!hand.length) return 'Your hand is empty.';
-    var bySuit = {};
-    hand.forEach(function (c) {
-      (bySuit[c.s] = bySuit[c.s] || []).push(C.RANK_NAME[c.r]);
-    });
-    var parts = [];
-    C.SUITS.forEach(function (s) {
-      if (!bySuit[s]) return;
-      parts.push(C.SUIT_NAME[s] + (s === C.TRUMP ? ' (trump)' : '') +
-        ': ' + listOf(bySuit[s]));
-    });
-    var spades = bySuit[C.TRUMP] ? bySuit[C.TRUMP].length : 0;
-    return parts.join('. ') + '. ' +
-      (spades ? spades + (spades === 1 ? ' spade' : ' spades') + '.' : 'No spades.');
-  }
-
-  function trickText() {
-    if (!state.trick.length) return 'Nothing has been played to this trick yet.';
-    var parts = state.trick.map(function (t) {
-      return seatName(t.seat) + ' played the ' + C.name(t.card);
-    });
-    var led = state.trick[0].card.s;
-    var w = G.trickWinner(state.trick);
-    return parts.join(', ') + '. ' + C.SUIT_NAME[led] + ' was led. ' +
-      seatName(w.seat) + ' is winning it.';
-  }
-
-  function lastTrickText() {
-    if (!state.lastTrick) return 'No trick has been completed yet.';
-    var lt = state.lastTrick;
-    var parts = lt.cards.map(function (t) {
-      return seatName(t.seat) + ' played the ' + C.name(t.card);
-    });
-    return parts.join(', ') + '. ' + seatName(lt.winner) + ' took it.';
-  }
-
-  function scoreText() {
-    return teamName(0) + ' ' + state.scores[0] + ' with ' + bagWord(state.bags[0]) + ', ' +
-      teamName(1) + ' ' + state.scores[1] + ' with ' + bagWord(state.bags[1]) +
-      '. Playing to ' + G.targetOf(state) + '.';
-  }
-
   function bagWord(n) { return n + (n === 1 ? ' bag' : ' bags'); }
-
-  /* THE CONTRACT — the single most useful sentence in this game.
-   *
-   * What the pair promised, what they have, and therefore what is still needed.
-   * A negative "needs" is said as bags rather than as a negative number, because
-   * "minus two" is not what is happening: two tricks past the contract IS two
-   * bags, and naming them that way is the difference between a player who knows
-   * they are sandbagging and one who finds out at the end of the hand. */
-  function contractText() {
-    if (state.phase === 'bidding') {
-      var said = state.players.filter(function (p) { return p.bid !== null; });
-      if (!said.length) return 'Nobody has bid yet.';
-      return said.map(function (p) {
-        return seatName(p.index) + ' ' + bidWord(p.bid);
-      }).join(', ') + '.';
-    }
-    var lines = [];
-    for (var t = 0; t < 2; t++) {
-      var contract = contractFor(t), took = tricksFor(t);
-      var need = contract - took;
-      var tail;
-      if (need > 0) tail = need + ' more ' + (need === 1 ? 'trick' : 'tricks') + ' needed';
-      else if (need === 0) tail = 'made it exactly';
-      else tail = (-need) + ' over, ' + bagWord(-need) + ' so far';
-      lines.push(teamName(t) + ' bid ' + contract + ', took ' + took + ' — ' + tail);
-    }
-    /* Your own side first. The other pair's contract matters, but not as much as
-     * yours, and a read-out that opens with somebody else's number makes you
-     * wait for your own. */
-    if (myTeam() === 1) lines.reverse();
-    return lines.join('. ') + '.';
-  }
-
-  function contractFor(team) {
-    var n = 0;
-    state.players.forEach(function (p) {
-      if (p.team === team && p.bid !== null) n += p.bid;
-    });
-    return n;
-  }
 
   function tricksFor(team) {
     var n = 0;
@@ -342,38 +247,15 @@
     return n;
   }
 
-  /* What has gone, and the fact that decides how the rest of the hand plays:
-   * whether spades can be led yet. */
-  function countText() {
-    var played = state.tricksPlayed;
-    var left = G.HAND - played;
-    return played + (played === 1 ? ' trick' : ' tricks') + ' played, ' +
-      left + ' to go. Spades ' +
-      (state.spadesBroken ? 'are broken.' : 'have not been broken.');
-  }
-
-  function orderText() {
-    var from = state.trick.length ? state.trick[0].seat : state.leader;
-    var names = [];
-    for (var i = 0; i < state.players.length; i++) {
-      names.push(seatName((from + i) % state.players.length));
-    }
-    return 'Play goes ' + names.join(', then ') + '.';
-  }
-
-  /* Who is here, AND WHO IS WITH WHOM. In a partnership game that second part is
-   * not decoration — a player who has lost track of which two seats are theirs
-   * is playing against their own partner. */
-  function whoText() {
-    var parts = [];
-    for (var t = 0; t < 2; t++) {
-      var members = state.players.filter(function (p) { return p.team === t; });
-      parts.push(members.map(function (p) {
-        return p.name + ' (' + (p.occupant === 'human' ? 'a person' : 'computer') + ')';
-      }).join(' and ') + (t === myTeam() ? ', your side' : ''));
-    }
-    return parts.join('. Against: ') + '.';
-  }
+  /* The review sentences are in words.js, shared with the Windows and iOS apps. */
+  function handText() { return W.hand(state, mySeat); }
+  function trickText() { return W.trick(state); }
+  function lastTrickText() { return W.lastTrick(state); }
+  function scoreText() { return W.scores(state); }
+  function contractText() { return W.contract(state, mySeat); }
+  function countText() { return W.cardsPlayed(state, mySeat); }
+  function orderText() { return W.playOrder(state); }
+  function whoText() { return W.who(state, mySeat); }
 
   /* ---------------- rendering ---------------- */
 
@@ -395,40 +277,8 @@
   }
 
   function statusText() {
-    if (state.phase === 'bidding') {
-      if (state.turn === mySeat) {
-        return 'Your bid. How many tricks will you take? ' +
-          (state.players[G.partnerOf(mySeat)].bid !== null
-            ? seatName(G.partnerOf(mySeat)) + ' bid ' +
-              bidWord(state.players[G.partnerOf(mySeat)].bid) + '.'
-            : 'Your partner has not bid yet.');
-      }
-      return 'Waiting for ' + seatName(state.turn) + ' to bid.';
-    }
-    if (state.phase === 'play') {
-      /* The contract travels with the turn line, because it is the number the
-       * player needs at exactly the moment they are choosing a card. */
-      var need = contractFor(myTeam()) - tricksFor(myTeam());
-      var tail = need > 0 ? ' You need ' + need + ' more.'
-        : need === 0 ? ' Your contract is made.'
-        : ' ' + bagWord(-need) + ' over.';
-      if (state.turn === mySeat) {
-        return 'Your turn. ' + (state.trick.length
-          ? C.SUIT_NAME[state.trick[0].card.s] + ' was led.'
-          : 'You lead.') + tail;
-      }
-      return 'Waiting for ' + seatName(state.turn) + '.' + tail;
-    }
-    if (state.phase === 'handOver') {
-      return 'Hand ' + state.dealNumber + ' is over. ' + scoreText();
-    }
-    if (state.phase === 'gameOver') {
-      return state.winner >= 0
-        ? teamName(state.winner) + ' win, ' + state.scores[state.winner] +
-          ' to ' + state.scores[1 - state.winner] + '.'
-        : 'The game is over.';
-    }
-    return '';
+    if (stopped) return FAULT;
+    return state.phase === 'idle' ? '' : W.status(state, mySeat);
   }
 
   function button(label, onClick, opts) {
@@ -469,9 +319,29 @@
     return b;
   }
 
+  /* "Wait for me to continue": the table in this tab is holding a computer
+   * player's card until the player asks for it. */
+  function waitingForMe() {
+    return pace < 0 && !!server && !stopped && state.phase === 'play' && state.turn !== mySeat;
+  }
+
   function renderActions() {
+    /* The button is kept from one card to the next. Rebuilding it would drop
+     * focus, and putting focus back would read "Continue" after every card. */
+    if (waitingForMe()) {
+      if (el.actions.querySelector('.continue')) return;
+      el.actions.innerHTML = '';
+      el.actions.appendChild(button('Continue', function () { server.next(); },
+        { primary: true, className: 'continue' }));
+      return;
+    }
     el.actions.innerHTML = '';
     var add = function (b) { el.actions.appendChild(b); };
+
+    if (stopped) {
+      add(button('Start a new game', function () { startGame(); }, { primary: true }));
+      return;
+    }
 
     /* THE BID: ONE CHOICE, THEN ONE BUTTON.
      *
@@ -579,16 +449,47 @@
     h.hidden = empty;
     el.actions.hidden = empty;
     if (!empty) {
-      h.textContent = state.phase === 'bidding' && state.turn === mySeat
+      h.textContent = !stopped && state.phase === 'bidding' && state.turn === mySeat
         ? 'Your bid' : 'What you can do';
     }
   }
 
+  /* Brings the hand up to date, keeping the button of every card still in it.
+   * A rebuilt button loses focus, and the table changes each time anybody plays,
+   * so a player reading their cards would be dropped out of them every time. */
+  function keepCards(fresh) {
+    var old = {}, ids = {};
+    fresh.forEach(function (b) { ids[b.dataset.id] = true; });
+    Array.prototype.slice.call(el.hand.children).forEach(function (n) {
+      if (n.dataset.id && ids[n.dataset.id]) old[n.dataset.id] = n;
+      else el.hand.removeChild(n);
+    });
+    fresh.forEach(function (b, i) {
+      var was = old[b.dataset.id];
+      if (was) {
+        Array.prototype.slice.call(was.attributes).forEach(function (a) {
+          if (!b.hasAttribute(a.name)) was.removeAttribute(a.name);
+        });
+        Array.prototype.slice.call(b.attributes).forEach(function (a) {
+          if (was.getAttribute(a.name) !== a.value) was.setAttribute(a.name, a.value);
+        });
+        b = was;
+      }
+      if (el.hand.children[i] !== b) el.hand.insertBefore(b, el.hand.children[i] || null);
+    });
+  }
+
   function renderHand() {
-    el.hand.innerHTML = '';
     var hand = state.players[mySeat].hand;
+    /* Cards come and go ahead of the one being read, so its place changes. */
+    var active = global.document.activeElement;
+    if (active && el.hand.contains(active)) {
+      hand.forEach(function (c, i) { if (c.id === active.dataset.id) handFocus = i; });
+    }
+    if (hand.length && handFocus >= hand.length) handFocus = hand.length - 1;
 
     if (!hand.length) {
+      el.hand.innerHTML = '';
       var note = global.document.createElement('p');
       note.className = 'hint';
       note.textContent = state.phase === 'handOver' || state.phase === 'gameOver'
@@ -604,7 +505,7 @@
       G.legalPlays(state, mySeat).forEach(function (c) { legal[c.id] = true; });
     }
 
-    hand.forEach(function (c, i) {
+    keepCards(hand.map(function (c, i) {
       var b = global.document.createElement('button');
       b.type = 'button';
       /* .trump gets the marked border core.css already defines. Spades are trump
@@ -652,12 +553,17 @@
 
       paintCard(b, c);
 
-      b.addEventListener('click', function () { handFocus = i; cardActivated(c); });
-      b.addEventListener('focus', function () { handFocus = i; });
-      el.hand.appendChild(b);
-    });
+      /* Asked each time, because the button outlives its place in the hand. */
+      var here = function () {
+        handFocus = Array.prototype.indexOf.call(el.hand.children, b);
+        markTabStop();
+      };
+      b.addEventListener('click', function () { here(); cardActivated(c); });
+      b.addEventListener('focus', here);
+      return b;
+    }));
 
-    el['hand-hint'].textContent = handHint();
+    el['hand-hint'].textContent = stopped ? '' : handHint();
   }
 
   function bidButtonLabel(n) {
@@ -692,8 +598,10 @@
         : 'Waiting for the bidding to come round.';
     }
     if (state.phase === 'play' && state.turn === mySeat) {
-      if (state.trick.length) return C.SUIT_NAME[state.trick[0].card.s] + ' was led.';
-      if (!state.spadesBroken) return 'Spades have not been broken, so they cannot be led yet.';
+      if (state.trick.length) return C.SUIT_NAME[state.trick[0].card.s] + ' were led.';
+      /* A hand of nothing but spades may lead one. */
+      var allSpades = state.players[mySeat].hand.every(C.isTrump);
+      if (!state.spadesBroken && !allSpades) return 'Spades have not been broken, so they cannot be led yet.';
       return 'You lead.';
     }
     return '';
@@ -834,7 +742,7 @@
     tbody.innerHTML = '';
     for (var t = 0; t < 2; t++) {
       var tr2 = global.document.createElement('tr');
-      var contract = contractFor(t), took = tricksFor(t);
+      var contract = G.contractOf(state, t), took = tricksFor(t);
       cell(tr2, 'th', teamName(t) + (t === myTeam() ? ' (you)' : ''));
       cell(tr2, 'td', String(state.scores[t]));
       var bagCell = cell(tr2, 'td', String(state.bags[t]));
@@ -943,6 +851,7 @@
   /* ---------------- doing things ---------------- */
 
   function cardActivated(c) {
+    if (stopped) { say(FAULT, { assertive: true, request: true }); return; }
     if (state.phase === 'bidding') {
       say('Bidding first. Choose how many tricks you will take.',
         { assertive: true, request: true });
@@ -963,6 +872,7 @@
    * it is talking to. A UI that reaches for the engine directly works
    * beautifully until the day the engine is on somebody else's machine. */
   function act(action) {
+    if (stopped) return { ok: false, reason: FAULT };
     var r = SH.Table.act(action);
     return r ? { ok: true } : { ok: false, reason: 'that move was not accepted' };
   }
@@ -1021,6 +931,27 @@
   }
 
   var lastMoment = '';
+  var wasWaiting = false;
+
+  /* The table in this tab has hit a fault and will not answer again. */
+  var stopped = false;
+  var FAULT = "The game hit a fault and can't continue. Start a new game.";
+
+  function onFault() {
+    if (!server || !state) return;
+    stopped = true;
+    pushLog('info', FAULT);
+    var active = global.document.activeElement;
+    var onAction = !!active && el.actions.contains(active);
+    render();
+    say(FAULT, { assertive: true });
+    /* The control the player last used may have gone before the fault came. */
+    active = global.document.activeElement;
+    if (onAction || !active || active === global.document.body) {
+      var again = el.actions.querySelector('button');
+      if (again) again.focus();
+    }
+  }
 
   function onTableChange() {
     state = SH.Table.view();
@@ -1031,7 +962,12 @@
      * has been shuffled away. */
     if (!(state.phase === 'bidding' && state.turn === mySeat)) pendingBid = null;
     drain();
+    var active = global.document.activeElement;
+    var onContinue = !!active && active.classList.contains('continue');
+    var inHand = !!active && el.hand.contains(active);
     render();
+    /* The card that had focus has been played. */
+    var lost = inHand && !el.hand.contains(active);
 
     /* Focus moves when the GAME MOVED and the move is now ours.
      *
@@ -1049,6 +985,15 @@
     /* Only if they asked for it. Moving focus is help when you are waiting to
      * play and an interruption when you are reading the log. */
     if (mine && moment !== lastMoment && settings.autofocus) focusForTurn();
+    /* Continue takes focus once, when the waiting starts. When it goes, focus
+     * can't stay on it, whatever the setting. */
+    else if (waitingForMe() ? !wasWaiting && settings.autofocus : onContinue) focusForTurn();
+    /* Nor on a card that has gone. With nothing to do yet, the next card has it. */
+    else if (lost) {
+      if (el.actions.querySelector('button')) focusForTurn();
+      else focusHand();
+    }
+    wasWaiting = waitingForMe();
     lastMoment = moment;
   }
 
@@ -1069,8 +1014,15 @@
     if (!cards.length) return;
     if (handFocus >= cards.length) handFocus = cards.length - 1;
     if (handFocus < 0) handFocus = 0;
-    cards.forEach(function (c, i) { c.setAttribute('tabindex', i === handFocus ? '0' : '-1'); });
+    markTabStop();
     cards[handFocus].focus();
+  }
+
+  /* Tab goes to the card last on, however it was reached. */
+  function markTabStop() {
+    el.hand.querySelectorAll('.card').forEach(function (c, i) {
+      c.setAttribute('tabindex', i === handFocus ? '0' : '-1');
+    });
   }
 
   /* Where the keyboard should be when it becomes the player's turn.
@@ -1092,7 +1044,13 @@
     }
     var handPhase = state.phase === 'play' && state.turn === mySeat &&
       el.hand.querySelector('.card:not([aria-disabled="true"])');
-    if (handPhase && el.hand.querySelector('.card')) { focusHand(); return; }
+    if (handPhase && el.hand.querySelector('.card')) {
+      /* Focus may already be on this card. Leaving it first has the card read,
+       * which is how the player hears that the turn has come round. */
+      if (el.hand.contains(global.document.activeElement)) global.document.activeElement.blur();
+      focusHand();
+      return;
+    }
     var b = el.actions.querySelector('button');
     if (b) b.focus();
   }
@@ -1154,6 +1112,14 @@
     if (!state) return;
 
     var inHand = e.target.classList && e.target.classList.contains('card');
+
+    /* A held key is one press. Focus goes from a card to Continue and stays
+     * there, so Enter repeating would play the rest of the trick. */
+    if (e.repeat && (e.key === 'n' || e.key === 'N' ||
+        (e.key === 'Enter' && (inHand || e.target.id === 'tool-next' || el.actions.contains(e.target))))) {
+      e.preventDefault();
+      return;
+    }
     if (inHand && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
       e.preventDefault();
       handFocus += e.key === 'ArrowRight' ? 1 : -1;
@@ -1435,6 +1401,7 @@
     lobbyStatus('Joining table ' + spellCode(clean) + '…');
 
     var myName = (el['opt-name'].value || 'MyPlayerName').slice(0, 16);
+    server = null;
     SH.Table.startOnline(seat, function (handler) {
       return SH.Net.connect({ code: clean, seat: seat, name: myName }, handler, onNetStatus);
     });
@@ -1554,7 +1521,9 @@
   }
 
   function leaveTable() {
+    stopped = false;
     SH.Table.close();
+    server = null;
     /* Leaving on purpose is the one thing that must clear this. Without it,
      * going back to the menu and reloading offers to rejoin the table you just
      * walked away from. */
@@ -1585,7 +1554,8 @@
     settingsToForm();
     applySkin();
 
-    pace = settings.pace < 0 ? 0 : settings.pace;
+    pace = settings.pace;
+    stopped = false;
 
     handFocus = 0;
     logFocus = 0;
@@ -1605,8 +1575,8 @@
       nilValue: G.NIL_VALUE,
       difficulty: 'hard'
     };
-    var srv = SH.LocalServer.create({ config: cfg, latency: 0, botDelay: pace });
-    SH.Table.startOnline(null, function (handler) { return srv.connect(null, handler); });
+    server = SH.LocalServer.create({ config: cfg, latency: 0, botDelay: pace });
+    SH.Table.startOnline(null, function (handler) { return server.connect(null, handler); });
 
     dealWhenReady = true;
   }
@@ -1749,6 +1719,7 @@
         SH.Table.act({ type: 'start' });
       }
     });
+    SH.Table.onFault(onFault);
     SH.Table.onRejected(function (info) {
       say(info && info.reason ? info.reason : 'That move was not accepted.',
         { assertive: true, request: true });

@@ -102,7 +102,7 @@ public struct SpadesCompletedTrick: Hashable, Sendable {
 
 /// One finished hand, as the history table shows it. Bids and tricks are by
 /// seat; delta, scores and bags are by team.
-public struct SpadesHandRecord: Hashable, Sendable {
+public struct SpadesHandRecord: Decodable, Hashable, Sendable {
     public let deal: Int
     public let dealer: Int
     public let bids: [Int]

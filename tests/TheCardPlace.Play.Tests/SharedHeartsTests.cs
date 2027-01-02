@@ -11,32 +11,6 @@ namespace TheCardPlace.Play.Tests;
 public class SharedHeartsTests
 {
     /// <summary>
-    /// Gives the shared rules' shuffle the numbers that make it deal what the C# shuffle would.
-    /// The two start from packs in a different order, so the same numbers would not.
-    /// </summary>
-    private sealed class SameDeal(ulong seed)
-    {
-        private readonly RandomSource _rng = new(seed);
-        private readonly Queue<double> _numbers = new();
-
-        public double Next()
-        {
-            if (_numbers.Count == 0)
-            {
-                var want = Card.FullDeck.Shuffled(_rng);
-                var pack = (from s in "CDSH" from r in "AKQJT98765432" select $"{r}{s}").ToList();
-                for (var i = pack.Count - 1; i > 0; i--)
-                {
-                    var j = pack.IndexOf(want[i].Id);
-                    (pack[i], pack[j]) = (pack[j], pack[i]);
-                    _numbers.Enqueue((j + 0.5) / (i + 1));
-                }
-            }
-            return _numbers.Dequeue();
-        }
-    }
-
-    /// <summary>
     /// Every target from every seat, half with the computer's choices and half with any legal
     /// pass and card. A target of 1 ends at the first hand, where ties are common.
     /// </summary>
@@ -61,7 +35,7 @@ public class SharedHeartsTests
         HeartsConfig Config() => new() { Names = ["Ann", "Bo", "Cy", "Di"], PointsToWin = target };
         var old = HeartsGame.CreateGame(Config());
         var oldRng = new RandomSource((ulong)seed);
-        var shared = new SharedHeartsEngine(viewer, new SameDeal((ulong)seed).Next);
+        var shared = new SharedHeartsEngine(viewer, new SameDeal(new RandomSource((ulong)seed), Card.FullDeck, "CDSH").Next);
         var now = shared.CreateTable(Config());
         var rng = new RandomSource(1);
         var heard = 0;

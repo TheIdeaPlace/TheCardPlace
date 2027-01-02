@@ -38,7 +38,9 @@ public static class SpadesGame
     /// Seats 0 and 2 against 1 and 3. Sitting opposite your partner is the definition here:
     /// everything from the play order to the scoring assumes it.
     /// </summary>
-    public static int TeamOf(int seat) => seat % Teams;
+    // Not seat % Teams: .NET 10 can compile that, on Arm64, so that an odd seat gives -1. The Spades comparison test
+    // failed on it in a Release build, and the "Engines on Arm64" job would again.
+    public static int TeamOf(int seat) => seat & 1;
 
     public static int PartnerOf(int seat) => (seat + 2) % Seats;
 
