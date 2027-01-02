@@ -1,9 +1,10 @@
 import SwiftUI
 import CardCore
 import EuchreEngine
+import SharedTables
 
-/// One game of euchre, from the person's chair. Owns the engine state, runs
-/// the computer players at the chosen pace, and turns every event into an
+/// One game of euchre, from the person's chair, on the shared rules. Runs the
+/// computer players at the chosen pace, and turns every event into an
 /// announcement and a log line.
 ///
 /// Two things are euchre's own. Trump is unknown for the whole of the
@@ -17,8 +18,15 @@ import EuchreEngine
 final class EuchreSession: GameSession {
     static let me = 0
 
+    /// What this seat may see of the table, brought up to date after every move.
     private(set) var state: EuchreState
-    private var rng = RandomSource()
+    private(set) var status = ""
+    /// Who won the hand and how, and what was face down. Empty while a hand is
+    /// in progress: nothing is shown that the rules have not said.
+    private(set) var handResult = ""
+    private(set) var revealText: String?
+    /// The rules' own table. Nil once it has broken, until a new game.
+    private var table: SharedEuchreTable?
     let announcer = Announcer()
     let gate = PaceGate()
     private let settings: AppSettings
@@ -44,8 +52,33 @@ final class EuchreSession: GameSession {
     init(settings: AppSettings) {
         self.settings = settings
         state = EuchreGame.createGame(Self.config(from: settings))
-        apply(.start)
+        openTable()
         runBots()
+    }
+
+    /// The shared rules' scripts, laid out in the app as they are in web/.
+    private static let scripts = Bundle.main.bundleURL.appendingPathComponent("rules")
+
+    /// A new table with the settings as they are now, and its first hand dealt.
+    private func openTable(match: SharedEuchre.Match? = nil) {
+        lastEventId = 0
+        do {
+            let config = SharedEuchre.Config(Self.config(from: settings), match: match)
+            let opened = try SharedEuchreTable(config: config, scripts: Self.scripts, viewer: Self.me)
+            table = opened
+            try show(opened)
+            apply(.start)
+        } catch {
+            fault("\(error)")
+        }
+    }
+
+    private func show(_ table: SharedEuchreTable) throws {
+        state = table.state
+        status = table.status
+        handResult = try table.say("result")
+        let reveal = try table.say("reveal")
+        revealText = reveal.isEmpty ? nil : reveal
     }
 
     private static func config(from settings: AppSettings) -> EuchreConfig {
@@ -59,9 +92,8 @@ final class EuchreSession: GameSession {
 
     // MARK: - what the screen shows
 
-    var status: String { EuchreReview.status(state, seat: Self.me) }
     var me: EuchrePlayer { state.players[Self.me] }
-    var isMyTurn: Bool { EuchreGame.seatToAct(state) == Self.me }
+    var isMyTurn: Bool { table?.seatToAct == Self.me }
     var isDealer: Bool { state.dealer == Self.me }
     var isSittingOut: Bool { state.sittingOut == Self.me }
     var pace: Pace { settings.pace(for: .euchre) }
@@ -75,12 +107,10 @@ final class EuchreSession: GameSession {
     var callableSuits: [Suit] { EuchreCards.suits.filter { $0 != state.deniedSuit } }
 
     /// Who the table is waiting for, or nobody.
-    var waitingFor: String? { EuchreGame.seatToAct(state).map(name) }
+    var waitingFor: String? { table?.seatToAct.map(name) }
 
     var partnerName: String { name(EuchreGame.partnerOf(Self.me)) }
     var makerName: String { state.maker.map(name) ?? "the maker" }
-
-    var handResult: String { EuchreReview.handResult(state, seat: Self.me) }
 
     /// The hand, trump first once there is a trump, otherwise by suit — the
     /// order the engine reads it in. Every card is a button in every phase;
@@ -96,7 +126,7 @@ final class EuchreSession: GameSession {
             case .play where isSittingOut:
                 item.marked = "out of play"
             case .play where isMyTurn:
-                if let why = EuchreGame.whyNot(state, seat: Self.me, card: c) {
+                if let why = table?.whyNot(c) {
                     item.playable = false
                     item.reason = why
                 }
@@ -157,10 +187,7 @@ final class EuchreSession: GameSession {
     }
 
     /// The face-down cards, once the hand is over: the upcard, what the
-    /// dealer put back, and the kitty. Empty while a hand is in progress —
-    /// nothing is shown that the engine has not said.
-    var revealText: String? { EuchreReview.dealReveal(state) }
-
+    /// dealer put back, and the kitty.
     var revealCards: [PlayedCard] {
         guard revealText != nil, let dealt = state.dealt else { return [] }
         let trump = state.trump
@@ -221,6 +248,9 @@ final class EuchreSession: GameSession {
     /// is Pass, the decision made most often; ordering up and calling a suit
     /// are the choices beside it.
     var primary: GameControl {
+        guard table != nil else {
+            return GameControl("Start a new game", key: "n") { [unowned self] in newGame() }
+        }
         switch state.phase {
         case .idle:
             return idle("Dealing")
@@ -269,16 +299,28 @@ final class EuchreSession: GameSession {
 
     var reviews: [ReviewItem] {
         [
-            ReviewItem("Hand", key: "h") { [unowned self] in EuchreReview.hand(state, seat: Self.me) },
-            ReviewItem("Trick", key: "t") { [unowned self] in EuchreReview.trick(state, seat: Self.me) },
-            ReviewItem("Last trick", key: "l") { [unowned self] in EuchreReview.lastTrick(state, seat: Self.me) },
-            ReviewItem("Scores", key: "s") { [unowned self] in EuchreReview.scores(state, seat: Self.me) },
-            ReviewItem("Trump and partner", key: "p") { [unowned self] in EuchreReview.trumpAndPartner(state, seat: Self.me) },
-            ReviewItem("Cards played", key: "c") { [unowned self] in EuchreReview.cardsPlayed(state, seat: Self.me) },
-            ReviewItem("Play order", key: "o") { [unowned self] in EuchreReview.playOrder(state, seat: Self.me) },
-            ReviewItem("Who is here", key: "w") { [unowned self] in EuchreReview.whoIsHere(state, seat: Self.me) },
+            ReviewItem("Hand", key: "h") { [unowned self] in review("hand") },
+            ReviewItem("Trick", key: "t") { [unowned self] in review("trick") },
+            ReviewItem("Last trick", key: "l") { [unowned self] in review("lastTrick") },
+            ReviewItem("Scores", key: "s") { [unowned self] in review("scores") },
+            ReviewItem("Trump and partner", key: "p") { [unowned self] in review("trump") },
+            ReviewItem("Cards played", key: "c") { [unowned self] in review("cardsPlayed") },
+            ReviewItem("Play order", key: "o") { [unowned self] in review("playOrder") },
+            ReviewItem("Who is here", key: "w") { [unowned self] in review("who") },
             ReviewItem("Status") { [unowned self] in status }
         ]
+    }
+
+    /// A sentence from the shared rules, by its name in words.js.
+    private func review(_ which: String) -> String {
+        guard let table else { return Self.brokenText }
+        do {
+            return try table.say(which)
+        } catch {
+            // Whoever asked speaks what this answers with.
+            fault("\(error)", speak: false)
+            return Self.brokenText
+        }
     }
 
     func name(_ seat: Int) -> String { state.players[seat].name }
@@ -286,6 +328,10 @@ final class EuchreSession: GameSession {
     // MARK: - what the person does
 
     func tap(_ item: HandCardItem) {
+        guard let table else {
+            announcer.error(Self.brokenText)
+            return
+        }
         switch state.phase {
         case .idle:
             announcer.error("No hand has been dealt yet.")
@@ -310,7 +356,7 @@ final class EuchreSession: GameSession {
                 announcer.error("Not your turn. Waiting for \(name(state.turn)).")
                 return
             }
-            if let why = EuchreGame.illegalReason(state, seat: Self.me, card: item.card) {
+            if let why = table.whyNot(item.card) {
                 announcer.error("\(item.card.name) cannot be played: \(why).")
                 return
             }
@@ -340,10 +386,15 @@ final class EuchreSession: GameSession {
     }
 
     func nextHand() {
-        guard EuchreGame.canDeal(state) else { return }
+        guard let table, table.canDeal, state.phase == .handOver else { return }
         goAlone = false
         // The computer players' skill takes effect from the next hand.
-        state.config.difficulty = settings.difficulty
+        do {
+            try table.configure(["difficulty": settings.difficulty.rawValue])
+        } catch {
+            fault("\(error)")
+            return
+        }
         apply(.nextHand)
         runBots()
     }
@@ -354,22 +405,12 @@ final class EuchreSession: GameSession {
         botTask?.cancel()
         gate.cancel()
         goAlone = false
-        if state.phase == .gameOver {
-            // The engine keeps the match: games won, and the dealer rotating on.
-            state.config = Self.config(from: settings)
-            lastEventId = 0
-            apply(.newGame)
-        } else {
-            // Starting over mid-hand is the person's call; the engine only
-            // takes newGame once a game is over, so the table is rebuilt.
-            var fresh = EuchreGame.createGame(Self.config(from: settings))
-            fresh.gamesWon = state.gamesWon
-            fresh.gameNumber = state.gameNumber
-            state = fresh
-            lastEventId = 0
-        }
         revealedHand = 0
-        apply(.start)
+        // A finished game is followed by the next one, and the deal moves on.
+        // Starting over part way through plays the same game again.
+        let over = state.phase == .gameOver
+        openTable(match: SharedEuchre.Match(gamesWon: state.gamesWon, gameNumber: state.gameNumber + (over ? 1 : 0),
+                                            dealer: over ? state.dealer : nil))
         runBots()
     }
 
@@ -379,17 +420,48 @@ final class EuchreSession: GameSession {
         announcer.clear()
     }
 
-    // MARK: - the engine
+    // MARK: - the rules
+
+    static let brokenText = "The game hit a fault and can't continue. Start a new game."
+
+    /// The table can't be trusted any more. Stop, say so, and offer a new game,
+    /// rather than wait for a move that will never come.
+    private func fault(_ cause: String, speak: Bool = true) {
+        botTask?.cancel()
+        gate.cancel()
+        table = nil
+        status = Self.brokenText
+        write("Fault: \(cause)")
+        // Nothing is said after it. The log has what was still waiting.
+        announcer.clear()
+        if speak { announcer.error(Self.brokenText) }
+    }
+
+    /// One move through the rules, for any seat.
+    private func move(_ action: EuchreAction, seat: Int) -> ActionResult {
+        guard let table else { return .faulted(Self.brokenText) }
+        var r = table.apply(seat: seat, action)
+        if r.ok {
+            do { try show(table) } catch { r = .faulted("\(error)") }
+        }
+        if r.fault { fault(r.reason ?? "no cause given") }
+        return r
+    }
 
     @discardableResult
-    private func apply(_ action: EuchreAction, seat: Int = EuchreSession.me, speak: Bool = true) -> Bool {
-        let r = EuchreGame.applyAction(&state, seat: seat, action: action, rng: &rng)
-        if !r.ok {
+    private func apply(_ action: EuchreAction) -> Bool {
+        let r = move(action, seat: Self.me)
+        if r.ok {
+            drain(batch: false)
+        } else if !r.fault {
             announcer.error(r.reason?.asSentence ?? "That was refused.")
-            return false
         }
-        if speak { drain(batch: false) }
-        return true
+        return r.ok
+    }
+
+    private func write(_ text: String) {
+        logSerial += 1
+        log.insert(LogEntry(id: logSerial, text: text), at: 0)
     }
 
     /// New events — including the ones only this seat is told — into the
@@ -399,11 +471,7 @@ final class EuchreSession: GameSession {
         let fresh = state.log.events(for: Self.me, since: lastEventId)
         guard !fresh.isEmpty else { return [] }
         lastEventId = fresh.last!.id
-        let entries = fresh.map { e -> LogEntry in
-            logSerial += 1
-            return LogEntry(id: logSerial, text: e.text)
-        }
-        log.insert(contentsOf: entries.reversed(), at: 0)
+        for e in fresh { write(e.text) }
         let texts = fresh.map(\.text)
         if !batch { announcer.say(batch: texts) }
         return texts
@@ -427,16 +495,26 @@ final class EuchreSession: GameSession {
         // it did.
         let batching = pace == .immediate || (!settings.speakEveryPlay && pace != .waitForMe)
         while !Task.isCancelled,
-              let seat = EuchreGame.seatToAct(state),
+              let seat = table?.seatToAct,
               state.players[seat].occupant == .bot {
             if state.phase == .play {
                 await gate.wait(pace)
                 if Task.isCancelled { return }
             }
-            guard let action = EuchreAI.decide(state, seat: seat, rng: &rng) else { break }
-            let r = EuchreGame.applyAction(&state, seat: seat, action: action, rng: &rng)
+            let action: EuchreAction
+            do {
+                guard let chosen = try table?.decide(seat: seat) else {
+                    fault("the computer could not find a move")
+                    break
+                }
+                action = chosen
+            } catch {
+                fault("\(error)")
+                break
+            }
+            let r = move(action, seat: seat)
             if !r.ok {
-                announcer.error("The computer's move was refused: \(r.reason ?? "no reason given").")
+                if !r.fault { fault("the computer's move was refused: \(r.reason ?? "no reason given")") }
                 break
             }
             if batching {
@@ -445,6 +523,7 @@ final class EuchreSession: GameSession {
                 drain(batch: false)
             }
         }
+        guard table != nil else { return }
         if !held.isEmpty { announcer.say(batch: held) }
         turnCameToMe()
     }
@@ -455,15 +534,15 @@ final class EuchreSession: GameSession {
         switch state.phase {
         case .bid1, .bid2:
             guard isMyTurn else { return }
-            announcer.say(EuchreReview.turnPrompt(state, seat: Self.me))
+            announcer.say(review("prompt"))
             if settings.autofocus { focus(handItems.first?.id) }
         case .discard:
-            // The engine has already said "You took the upcard. Choose a card to put back."
+            // The rules have already said "You took the upcard. Choose a card to put back."
             guard isDealer else { return }
             if settings.autofocus { focus(handItems.first?.id) }
         case .play:
             guard isMyTurn else { return }
-            announcer.say(EuchreReview.turnPrompt(state, seat: Self.me))
+            announcer.say(review("prompt"))
             if settings.autofocus {
                 let first = handItems.first { $0.playable } ?? handItems.first
                 focus(first?.id)

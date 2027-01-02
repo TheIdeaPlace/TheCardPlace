@@ -19,8 +19,12 @@ final class SameDeal {
     ///   - pack: the pack the Swift rules shuffle.
     ///   - suits: the order of the suits in the pack the shared rules shuffle.
     ///   - dealerSeats: for a game that draws its first dealer after the first shuffle, how many seats.
-    init(seed: UInt64, pack: [Card], suits: [Suit], dealerSeats: Int = 0) {
-        rng = RandomSource(seed: seed)
+    convenience init(seed: UInt64, pack: [Card], suits: [Suit], dealerSeats: Int = 0) {
+        self.init(rng: RandomSource(seed: seed), pack: pack, suits: suits, dealerSeats: dealerSeats)
+    }
+
+    init(rng: RandomSource, pack: [Card], suits: [Suit], dealerSeats: Int = 0) {
+        self.rng = rng
         self.pack = pack
         self.suits = suits
         self.dealerSeats = dealerSeats
@@ -29,7 +33,7 @@ final class SameDeal {
     func next() -> Double {
         if numbers.isEmpty {
             let want = pack.shuffled(with: &rng)
-            var theirs = suits.flatMap { s in Rank.allCases.reversed().map { Card($0, s) } }
+            var theirs = suits.flatMap { s in Rank.allCases.reversed().map { Card($0, s) } }.filter(pack.contains)
             for i in stride(from: theirs.count - 1, to: 0, by: -1) {
                 let j = theirs.firstIndex(of: want[i])!
                 theirs.swapAt(i, j)
