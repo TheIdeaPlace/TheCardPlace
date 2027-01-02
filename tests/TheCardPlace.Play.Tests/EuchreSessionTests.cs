@@ -1,4 +1,5 @@
 using TheCardPlace.Euchre;
+using TheCardPlace.Rules;
 
 namespace TheCardPlace.Play.Tests;
 
@@ -28,7 +29,7 @@ public class EuchreSessionTests
     /// <summary>One move for seat 0, made through the session's controls. With <paramref name="alwaysPass"/>, every bid that may be a pass is one.</summary>
     private static void MoveFor(EuchreSession s, bool alwaysPass = false)
     {
-        var action = EuchreAI.Decide(s.State, s.Me, new RandomSource(99)) ?? throw new Xunit.Sdk.XunitException("nothing to decide: " + s.Status);
+        var action = s.Rules.Decide(s.State, s.Me, new RandomSource(99)) ?? throw new Xunit.Sdk.XunitException("nothing to decide: " + s.Status);
         if (alwaysPass && s.State.Phase is EuchrePhase.Bid1 or EuchrePhase.Bid2 && s.Secondary.Any(c => c.Id == "pass"))
             action = new EuchreAction.Pass();
         if (s.State.Phase is EuchrePhase.Bid1 or EuchrePhase.Bid2) AssertOffersExactlyTheLegalBids(s);
@@ -71,19 +72,25 @@ public class EuchreSessionTests
         }
     }
 
-    /// <summary>The bids on offer are exactly the ones the engine would take from this seat now.</summary>
+    /// <summary>The bids on offer are exactly the ones the rules would take from this seat now, tried on a copy of the table.</summary>
     private static void AssertOffersExactlyTheLegalBids(EuchreSession s)
     {
         Assert.True(s.IsMyTurn);
         var allowAlone = s.State.Config.AllowAlone;
         var expected = new List<string>();
-        bool Takes(EuchreAction a) => EuchreGame.ApplyAction(Snapshot.Clone(s.State), s.Me, a, new RandomSource(1)).IsOk;
+        var saved = s.Rules.Table.Save();
+        var copy = new SharedRules("euchre", seed: 1);
+        bool Takes(string action)
+        {
+            copy.Load(saved);
+            return copy.Apply(s.Me, action).StartsWith("{\"ok\":true", StringComparison.Ordinal);
+        }
         if (allowAlone && s.State.Phase == EuchrePhase.Bid2) expected.Add("alone");
-        if (Takes(new EuchreAction.OrderUp(false))) expected.Add("order");
-        if (allowAlone && Takes(new EuchreAction.OrderUp(true))) expected.Add("order-alone");
+        if (Takes("""{"type":"order"}""")) expected.Add("order");
+        if (allowAlone && Takes("""{"type":"order","alone":true}""")) expected.Add("order-alone");
         foreach (var suit in EuchreCards.Suits)
-            if (Takes(new EuchreAction.CallSuit(suit, false))) expected.Add("call-" + suit.LowerName());
-        if (Takes(new EuchreAction.Pass())) expected.Add("pass");
+            if (Takes($$"""{"type":"call","suit":"{{suit.ToString()[0]}}"}""")) expected.Add("call-" + suit.LowerName());
+        if (Takes("""{"type":"pass"}""")) expected.Add("pass");
         Assert.Equal(expected, s.Secondary.Select(c => c.Id));
         Assert.All(s.Secondary, c => Assert.Null(c.Key));
         Assert.False(s.Primary.Enabled);
@@ -246,33 +253,36 @@ public class EuchreSessionTests
     [Fact]
     public async Task While_the_partner_plays_alone_the_player_sits_out_and_watches()
     {
-        // Seed 2 with these rules has a hand where Kelly's partner goes alone. At Wait for me the
-        // table stops before each computer play, so the hand can be looked at while Kelly is out.
+        // At Wait for me the table stops before each computer play, so a hand the player is out of
+        // can be looked at. Games are played until one has such a hand.
         var settings = Rules(stick: true, alone: true);
         settings.For(GameKind.Euchre).Pace = Pace.WaitForMe;
         // One thread, as in the window: otherwise each computer move waits for a free pool thread.
         using var ui = new SingleThread();
-        var (s, _, heard) = ui.Run(() => Make(2, settings));
-        ui.Run(s.Start);
-        bool Found() => s.Gate.IsWaiting && s.State.Phase == EuchrePhase.Play && s.State.SittingOut == s.Me;
+        EuchreSession s = null!;
+        List<Announcement> heard = null!;
         var found = false;
-        for (var guard = 0; guard < 3000 && !found; guard++)
+        for (var seed = 1UL; seed <= 40 && !found; seed++)
         {
-            await ui.Until(() => s.Gate.IsWaiting || s.BotsTask.IsCompleted, "the table moving on");
-            if (ui.Run(() => s.State.Phase == EuchrePhase.GameOver)) break;
-            found = ui.Run(Found);
-            if (found) break;
-            ui.Run(() =>
+            (s, _, heard) = ui.Run(() => Make(seed, settings));
+            ui.Run(s.Start);
+            while (true)
             {
-                if (s.Gate.IsWaiting || s.State.Phase == EuchrePhase.HandOver) s.Advance();
-                else
+                await ui.Until(() => s.Gate.IsWaiting || s.BotsTask.IsCompleted, "the table moving on");
+                found = ui.Run(() => s.Gate.IsWaiting && s.State.Phase == EuchrePhase.Play && s.State.SittingOut == s.Me);
+                if (found || ui.Run(() => s.State.Phase == EuchrePhase.GameOver)) break;
+                ui.Run(() =>
                 {
-                    Assert.True(s.IsMyTurn, "the table stopped without it being the player's move: " + s.Status);
-                    MoveFor(s);
-                }
-            });
+                    if (s.Gate.IsWaiting || s.State.Phase == EuchrePhase.HandOver) s.Advance();
+                    else
+                    {
+                        Assert.True(s.IsMyTurn, "the table stopped without it being the player's move: " + s.Status);
+                        MoveFor(s);
+                    }
+                });
+            }
         }
-        Assert.True(found, "Kelly never sat out a hand");
+        Assert.True(found, "the player never sat out a hand");
         var partner = s.State.Players[2].Name;
         Assert.All(s.Hand, h => Assert.EndsWith(", out of play", h.Description, StringComparison.Ordinal));
         Assert.All(s.Hand, h => Assert.True(h.Playable));

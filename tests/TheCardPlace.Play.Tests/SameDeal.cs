@@ -6,8 +6,10 @@ namespace TheCardPlace.Play.Tests;
 /// </summary>
 /// <param name="pack">The pack the C# rules shuffle.</param>
 /// <param name="suits">The order of the suits in the pack the shared rules shuffle.</param>
+/// <param name="ranks">The order of the ranks in it.</param>
 /// <param name="dealerSeats">For a game that draws its first dealer after the first shuffle, how many seats.</param>
-internal sealed class SameDeal(RandomSource rng, IEnumerable<Card> pack, string suits, int dealerSeats = 0)
+internal sealed class SameDeal(RandomSource rng, IEnumerable<Card> pack, string suits, int dealerSeats = 0,
+    string ranks = "AKQJT98765432")
 {
     private readonly List<Card> _pack = pack.ToList();
     private readonly Queue<double> _numbers = new();
@@ -18,7 +20,7 @@ internal sealed class SameDeal(RandomSource rng, IEnumerable<Card> pack, string 
         if (_numbers.Count == 0)
         {
             var want = _pack.Shuffled(rng);
-            var theirs = (from s in suits from r in "AKQJT98765432" select $"{r}{s}").ToList();
+            var theirs = (from s in suits from r in ranks select $"{r}{s}").ToList();
             for (var i = theirs.Count - 1; i > 0; i--)
             {
                 var j = theirs.IndexOf(want[i].Id);

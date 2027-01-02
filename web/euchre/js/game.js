@@ -31,9 +31,25 @@
 
   function teamOf(i) { return i % 2; }
   function partnerOf(i) { return (i + 2) % SEATS; }
+  function targetOf(state) { return state.config.pointsToWin || 10; }
+
+  /* What a seat is in this hand, as the seat asking would put it. Works on a view
+   * too. One place, so the players table and the spoken order say the same. */
+  function roleTags(state, i, seat) {
+    var roles = [];
+    if (i === state.dealer) roles.push('dealer');
+    if (i === state.maker) roles.push(state.alone ? 'maker, alone' : 'maker');
+    if (i === state.sittingOut) roles.push('sitting out');
+    if (i === partnerOf(seat)) roles.push('your partner');
+    return roles;
+  }
   function teamName(t) { return t === 0 ? 'Seats 1 and 3' : 'Seats 2 and 4'; }
 
-  function createGame(config) {
+  /* `match` is what a new table keeps from the one before it, for an app that
+   * starts a fresh table for each game: the games won, the number this game has,
+   * and who dealt last, or -1 to draw the dealer again. host.js passes it. A room
+   * never does, so nobody can open a table with games already won. */
+  function createGame(config, match) {
     var players = [];
     for (var i = 0; i < SEATS; i++) {
       players.push({
@@ -60,12 +76,12 @@
        * them together loses the distinction between "we are 9-7 up" and "we have
        * won three of five". */
       scores: [0, 0],
-      gamesWon: [0, 0],
-      gameNumber: 0,
+      gamesWon: match ? match.gamesWon.slice() : [0, 0],
+      gameNumber: match ? match.gameNumber : 0,
       gameOver: false,
       gameWinner: -1,
 
-      dealer: -1,
+      dealer: match ? match.dealer : -1,
       handNumber: 0,
       phase: 'idle',
       turn: 0,
@@ -239,6 +255,7 @@
       state.gameOver = false;
       state.gameWinner = -1;
       state.handNumber = 0;
+      state.gameNumber++;
     }
 
     if (state.gameNumber === 0) state.gameNumber = 1;
@@ -317,6 +334,7 @@
         ' out this hand.';
     }
     ev(state, 'bid', msg, {
+      player: p,
       textPlain: nameOf(state, p) + ' ' + how + ', ' + suitWord.toLowerCase() +
         (state.alone ? ', alone.' : '.')
     });
@@ -381,7 +399,7 @@
 
     state.bidLog.push({ player: p, action: 'pass', round: state.phase === 'bid1' ? 1 : 2 });
     ev(state, 'bid', nameOf(state, p) + vb(state, p, ' passes', ' pass') + '.',
-      { textPlain: nameOf(state, p) + ': pass.' });
+      { player: p, textPlain: nameOf(state, p) + ': pass.' });
 
     var last = p === state.dealer;
     if (!last) { state.turn = (p + 1) % SEATS; return true; }
@@ -453,7 +471,7 @@
     if (!(state.players[p].hand || []).some(function (c) { return c.id === cardId; })) {
       return 'that card is not in your hand';
     }
-    if (!state.trick.length) return '';
+    if (!state.trick.length || isLegal(state, p, cardId)) return '';
     var led = C.effSuit(state.trick[0].card, state.trump);
     var ledWord = led === state.trump ? 'trump' : C.SUIT_NAME[led].toLowerCase();
     /* Named precisely, because the left bower is exactly where this goes wrong.
@@ -462,9 +480,9 @@
     var mine = (state.players[p].hand || []).filter(function (c) {
       return C.effSuit(c, state.trump) === led;
     });
-    var reason = 'you must follow ' + ledWord;
-    if (mine.length) reason += ' — you hold ' + mine.map(C.name).join(' and ');
-    return reason;
+    var held = mine.map(C.name);
+    return 'you must follow ' + ledWord + ' — you hold ' +
+      (held.length > 1 ? held.slice(0, -1).join(', ') + ' and ' : '') + held[held.length - 1];
   }
 
   function trickWinnerIndex(plays, trump) {
@@ -573,7 +591,7 @@
     state.scores[0] += r.deltas[0];
     state.scores[1] += r.deltas[1];
 
-    var target = state.config.pointsToWin || 10;
+    var target = targetOf(state);
     var winSide = -1;
     if (state.scores[0] >= target && state.scores[0] > state.scores[1]) winSide = 0;
     else if (state.scores[1] >= target && state.scores[1] > state.scores[0]) winSide = 1;
@@ -610,11 +628,10 @@
       state.gamesWon[winSide]++;
       r.gameOver = true;
       r.gameWinner = winSide;
-      ev(state, 'result', sideWords(state, winSide) + ' win game ' + state.gameNumber +
+      ev(state, 'game', sideWords(state, winSide) + ' win game ' + state.gameNumber +
         ', ' + state.scores[winSide] + ' to ' + state.scores[1 - winSide] + '. ' +
         'Games: ' + sideWords(state, 0) + ' ' + state.gamesWon[0] + ', ' +
-        sideWords(state, 1) + ' ' + state.gamesWon[1] + '. Deal to start another.');
-      state.gameNumber++;
+        sideWords(state, 1) + ' ' + state.gamesWon[1] + '. Start a new game to play another.');
     }
     recordHand(state);
   }
@@ -1005,6 +1022,9 @@
           if (state.phase !== 'discard') return { ok: false, reason: 'nothing to discard' };
           if (seat !== state.dealer) return { ok: false, reason: 'only the dealer discards' };
           if (typeof action.card !== 'string') return { ok: false, reason: 'no card given' };
+          if (!state.players[seat].hand.some(function (c) { return c.id === action.card; })) {
+            return { ok: false, reason: 'that card is not in your hand' };
+          }
           return doDiscard(state, seat, action.card)
             ? { ok: true } : { ok: false, reason: 'that card could not be discarded' };
 
@@ -1076,6 +1096,8 @@
     teamOf: teamOf,
     partnerOf: partnerOf,
     teamName: teamName,
+    targetOf: targetOf,
+    roleTags: roleTags,
     seatToAct: seatToAct,
     canDeal: canDeal,
     sideWords: sideWords,

@@ -130,6 +130,9 @@ public abstract class SharedEngine<TState, TAction> : IGameEngine<TState, TActio
 
     public bool CanDeal => _rules.CanDeal;
 
+    /// <summary>Changes some of the settings. The game decides when each takes effect.</summary>
+    protected void Configure(object changes) => _rules.Configure(JsonSerializer.Serialize(changes, Web));
+
     /// <summary>A review sentence or the status line for the viewer, by its name in words.js.</summary>
     public string Say(string which) => _rules.Say(which, Viewer);
 
@@ -146,7 +149,7 @@ public abstract class SharedEngine<TState, TAction> : IGameEngine<TState, TActio
         Fill(_state, Viewer);
         var heard = Parse<Heard>(_rules.Events(Viewer, _heard));
         // All of them are read before any is kept, so one that can't be read loses none.
-        var events = heard.Events.Select(e => (Kind: KindOf(e.Kind), e.Text, e.Seat,
+        var events = heard.Events.Select(e => (Kind: KindOf(e.Kind), e.Text, Seat: e.Seat ?? e.Player,
             Cards: e.Card is { } c ? new[] { CardOf(c) } : null)).ToList();
         _heard = heard.Next;
         // A "you" line was written for this seat alone.
@@ -169,12 +172,14 @@ public abstract class SharedEngine<TState, TAction> : IGameEngine<TState, TActio
     /// <summary>The JavaScript says -1 for nobody.</summary>
     protected static int? Seat(int n) => n < 0 ? null : n;
 
-    protected sealed record WireAction(string Type, string? Card = null, List<string>? Cards = null, int? Bid = null);
+    protected sealed record WireAction(string Type, string? Card = null, List<string>? Cards = null, int? Bid = null,
+        string? Suit = null, bool? Alone = null);
     protected sealed record WireCard(string? Id);
     protected sealed record WirePlay(int Seat, WireCard Card);
 
     protected sealed record LegalMoves(HashSet<string> Cards, Dictionary<string, string> Refusals, JsonElement Bids);
     private sealed record Answer(bool Ok, string? Reason, bool Fatal);
-    private sealed record WireEvent(string Kind, string Text, int? Seat, string? Card);
+    /// Some games call the seat "seat" and some "player".
+    private sealed record WireEvent(string Kind, string Text, int? Seat, int? Player, string? Card);
     private sealed record Heard(List<WireEvent> Events, int Next);
 }

@@ -26,6 +26,7 @@ public static class GameFactory
         {
             Shared.SharedHeartsEngine.WarmUp();
             Shared.SharedSpadesEngine.WarmUp();
+            Shared.SharedEuchreEngine.WarmUp();
         }
         catch (Exception ex) { System.Diagnostics.Trace.WriteLine("Warm-up failed: " + ex.Message); }
     });

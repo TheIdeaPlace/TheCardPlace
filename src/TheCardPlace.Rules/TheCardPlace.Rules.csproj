@@ -18,6 +18,7 @@
     <!-- The review sentences, for the games that run on the shared rules so far. -->
     <EmbeddedResource Include="..\..\web\hearts\js\words.js" LogicalName="hearts/words.js" />
     <EmbeddedResource Include="..\..\web\spades\js\words.js" LogicalName="spades/words.js" />
+    <EmbeddedResource Include="..\..\web\euchre\js\words.js" LogicalName="euchre/words.js" />
     <EmbeddedResource Include="..\..\web\shared\js\host.js" LogicalName="shared/host.js" />
   </ItemGroup>
 </Project>
