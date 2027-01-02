@@ -4,10 +4,11 @@ Native SwiftUI versions of the five browser card games under `web/`,
 played against the computer, entirely offline. A hub opens the app; pick a
 game, set your name, deal.
 
-Nothing here wraps the web pages. Every game but Sheephead runs the shared
-rules in `web/<game>/js` (see `docs/SHARED-RULES.md`). In Sheephead the
-rules, the computer players and the words are ported from its
-`game.js` / `ai.js` / `ui.js` into a Swift package. The screens are SwiftUI on top of that.
+Nothing here wraps the web pages. Every game runs the shared rules in
+`web/<game>/js` (see `docs/SHARED-RULES.md`), and the screens are SwiftUI on
+top of that. The `<Game>Engine` targets are the Swift rules from before. They
+stay until the shared ones have passed on a real phone, and the apps still use
+their types and card descriptions.
 
 ## Building
 

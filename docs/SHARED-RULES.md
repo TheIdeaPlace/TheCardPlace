@@ -5,8 +5,8 @@ game's `web/<game>/js/`) is the one copy of the rules, the computer players and 
 see. Windows and iOS run those files instead of their own C# and Swift versions. Screens, focus,
 speech, pace, storage and networking stay native.
 
-**Status:** Hearts, Spades, Euchre and Cribbage on Windows and iOS use them. Sheephead still uses its
-own engines. The old engines stay until their replacements have passed on each platform.
+**Status:** all five games on Windows and iOS use them. The old engines stay until their replacements
+have passed on each platform.
 
 ## Why JavaScript
 
@@ -55,8 +55,8 @@ It doesn't cover a person's own moves, or starting a second game at the same tab
 
 Speed on a desktop PC with Jint: most moves take a few milliseconds. The slowest is a Cribbage
 discard, about 20 to 25 ms. Computer moves are chosen on the UI thread on Windows and iPhone, so a
-slow one holds up keys and the screen reader: keep them short. iPhone speed is not measured yet. Apps there run JavaScriptCore without its just-in-time
-compiler, which a simulator may have, so it has to be timed on a real phone.
+slow one holds up keys and the screen reader: keep them short. iPhone speed is not measured yet.
+Apps there run JavaScriptCore without its just-in-time compiler, which a simulator may have, so it has to be timed on a real phone.
 
 ## Before this was built
 
@@ -118,6 +118,23 @@ remaining differences, which are mostly wording, settings and bugs.
   other player threw, and the crib until it is counted.
 - "Start over from the cut" is a new table, so the deal is cut for again. "Deal another game" stays at
   the same one, and the deal passes on.
+
+## Sheephead
+
+- `web/sheephead-multiplayer/js/words.js` holds its review sentences, status line and turn prompt, in
+  the Windows app's wording.
+- `SharedSheepheadTests`, on Windows and iOS, play 48 tables of seven hands each on the old and new
+  engines together, at every table size and skill, with leasters, redeals and every doubler, and
+  compare the same things as for Hearts. They match.
+- The screen's own state holds only what the seat may know. Who the partner is, and whether the
+  picker is alone, aren't in it until the jack of diamonds is played, unless the player's own hand
+  gives them away. Seats and doublers work the same way.
+- A picker who holds the jack of diamonds is told so during the bury. All three versions said that
+  somebody else held it, so it was corrected in the old ones too.
+- The events for picking, passing and burying name the player, because the Windows app announces a
+  player's own moves and everybody else's under different settings.
+- The apps take a new skill from the next hand, and the other rules from the next new game. The web
+  takes all of them from the next hand.
 
 ## Moving a game over
 

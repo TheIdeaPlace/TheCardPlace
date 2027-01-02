@@ -39,7 +39,10 @@ These are in `web/` here and not in the live games yet:
   hand. "Cards played" adds what has gone by suit, the end of a hand adds the running scores, and
   the end of a game says who reached the target. This also corrects "Who is here", which called
   every person "you", and the queen of spades in "Cards played".
-- Spades, Euchre and Cribbage use the Windows app's wording in the same way.
+- Spades, Euchre, Cribbage and Sheephead use the Windows app's wording in the same way.
+- Sheephead tells a secret partner that they are the partner, counts 12 trump at a table of four, and
+  tells a picker who holds the jack of diamonds that they are alone during the bury. The live game
+  gets all three wrong.
 - A new target score in Cribbage waits for the next game. In the live game it applies from the next
   hand, and can give the game to the wrong player.
 - Euchre files the last hand of a game under that game. A table that was saved between two games by
@@ -52,9 +55,9 @@ These are in `web/` here and not in the live games yet:
    `web/shared/tests/wiring.js` that the publishing workflow covers every game. TheWorkBench's copy
    has it. Without it, a game can merge with every test passing and never reach the site.
    Script addresses have no version, so a browser may mix an old page with new scripts, and every
-   game on the shared rules (Hearts, Spades, Euchre and Cribbage so far) needs its new `words.js`. The
-   new address has nothing cached. If the old address is ever updated in place, add a version to the
-   script addresses first.
+   game needs its new `words.js`. The new address has nothing cached. If the old address is ever
+   updated in place, add a version to the script addresses first. Update the rooms with the site: a
+   new page on an old room can't read the last count in Cribbage.
 2. Check every page there, and a real online table in each of the five games.
    With JAWS and NVDA, in Hearts and Spades, stay on the card that will be chosen for you and press N
    until your turn comes. The card should be read again. That has not been heard yet.
