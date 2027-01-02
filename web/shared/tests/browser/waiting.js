@@ -4,7 +4,8 @@
  * and asking has to be easy: a Continue button that takes focus when the
  * waiting starts, keeps it from one card to the next, and hands it back to the
  * cards when the turn comes round. N does the same from anywhere, and leaves
- * focus where it is. Plays a whole hand, and on into the next.
+ * focus where it is. Plays a whole hand, and on into the next. Then the same
+ * hand at a timed pace, where there is no button to take focus from a card.
  *
  *   node shared/tests/browser/waiting.js spades
  */
@@ -34,6 +35,10 @@ const look = () => {
     button: go && go.textContent,
     action: (document.querySelector('#actions [data-advance]') || {}).textContent,
     card: a && a.dataset ? a.dataset.id : undefined,
+    /* The card being read has to be the one the arrow keys count from. */
+    stray: !!a && !!a.closest('#hand') && (a.tabIndex !== 0 || document.querySelectorAll('#hand [tabindex="0"]').length !== 1),
+    status: document.getElementById('status').textContent,
+    logged: (document.querySelector('#log li') || {}).textContent,
     sameButton: !!go && go === window.firstButton,
     focus: a && a.classList.contains('continue') ? 'continue'
       : a && a.closest('#actions') ? 'action'
@@ -46,15 +51,15 @@ async function until(page, ok, what) {
   let now;
   while (Date.now() - began < 15000) {
     now = await page.evaluate(look);
+    check(!now || !now.stray, 'focus was on a card that is not the tab stop');
     if (now && ok(now)) return now;
     await sleep(30);
   }
   throw new Error('timed out waiting for ' + what + ': ' + JSON.stringify(now));
 }
 
-async function play(browser, autofocus) {
+async function open(browser, autofocus, pace, errors) {
   const page = await browser.newPage();
-  const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   /* Seeded, so the same seat leads each time. */
   await page.evaluateOnNewDocument(() => {
@@ -62,35 +67,60 @@ async function play(browser, autofocus) {
     Math.random = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
   });
   await page.goto(pathToFileURL(path.join(root, 'index.html')).href, { waitUntil: 'load' });
-  await page.evaluate(autofocus => {
+  await page.evaluate((autofocus, pace) => {
     const change = (id, key, value) => {
       const n = document.getElementById(id);
       n[key] = value;
       n.dispatchEvent(new Event('change', { bubbles: true }));
     };
-    change('opt-pace', 'value', '-1');
+    change('opt-pace', 'value', pace);
     change('opt-autofocus', 'checked', autofocus);
     document.getElementById('setup-form')
       .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  }, autofocus);
+  }, autofocus, pace);
+  return page;
+}
 
-  /* The bid or the pass doesn't wait for anybody but us. */
-  const bidOrPass = async () => {
-    await until(page, n => n.phase === 'bidding' ? n.mine : n.phase === 'passing', 'our bid or pass');
-    await page.evaluate(() => {
-      const bid = document.getElementById('bid-select');
-      if (bid) { bid.value = '3'; bid.dispatchEvent(new Event('change', { bubbles: true })); }
-      else for (let i = 0; i < 3; i++) document.querySelectorAll('#hand .card')[i].click();
-      document.querySelector('#actions [data-advance]').click();
-    });
-    await until(page, n => n.phase === 'play', 'the play to begin');
-  };
+/* The bid or the pass doesn't wait for anybody but us. */
+async function bidOrPass(page, then) {
+  await until(page, n => n.phase === 'bidding' ? n.mine : n.phase === 'passing', 'our bid or pass');
+  await page.evaluate(() => {
+    const bid = document.getElementById('bid-select');
+    if (bid) { bid.value = '3'; bid.dispatchEvent(new Event('change', { bubbles: true })); }
+    else for (let i = 0; i < 3; i++) document.querySelectorAll('#hand .card')[i].click();
+  });
+  if (then) {
+    await then();
+    await page.focus('#actions [data-advance]');
+    await page.keyboard.press('Enter');
+    return null;
+  }
+  /* N from a card being kept, so that cards ahead of it come and go. */
+  const kept = await page.evaluate(() => {
+    const c = document.querySelectorAll('#hand .card')[6];
+    c.focus();
+    return c.dataset.id;
+  });
+  await page.keyboard.press('n');
+  return kept;
+}
+
+async function toThePlay(page) {
+  await bidOrPass(page);
+  await until(page, n => n.phase === 'play', 'the play to begin');
+}
+
+async function play(browser, autofocus) {
+  const errors = [];
+  const page = await open(browser, autofocus, '-1', errors);
   /* A key held down: the press, then the repeats the keyboard sends. */
   const hold = async key => {
     for (let i = 0; i < 4; i++) await page.keyboard.down(key);
     await page.keyboard.up(key);
   };
-  await bidOrPass();
+  const kept = await bidOrPass(page);
+  const began = await until(page, n => n.phase === 'play', 'the play to begin');
+  if (!autofocus) check(began.card === kept, 'the card being read was ' + kept + ' and focus went to ' + (began.card || began.focus));
 
   let asked = 0, turns = 0, byKey = 0, fromCard = 0, onContinue = false, ownLast = false;
   const playing = n => n.phase !== 'play' || n.mine || n.button;
@@ -165,7 +195,7 @@ async function play(browser, autofocus) {
 
   /* ---- and the next hand works the same way ---- */
   await page.keyboard.press('n');
-  await bidOrPass();
+  await toThePlay(page);
   let at = await until(page, playing, 'the next hand');
   while (at.mine) {
     await page.evaluate(() => {
@@ -188,6 +218,8 @@ async function play(browser, autofocus) {
   const stopped = await until(page, n => n.button !== 'Continue' && n.action, 'the fault to be reported');
   check(stopped.action === 'Start a new game', 'after a fault the button says ' + stopped.action);
   check(stopped.focus === 'action', 'after a fault focus is on ' + stopped.focus);
+  check(/hit a fault/.test(stopped.status), 'after a fault the status says ' + stopped.status);
+  check(/hit a fault/.test(stopped.logged), 'after a fault the log says ' + stopped.logged);
   await sleep(400);
   const said = await page.evaluate(() => document.getElementById('say-assertive').textContent);
   check(/hit a fault/.test(said), 'a fault was not said: ' + said);
@@ -195,6 +227,31 @@ async function play(browser, autofocus) {
   await page.keyboard.press('n');
   await until(page, n => n.cards === 0 && (n.phase === 'bidding' ? n.mine : n.phase === 'passing'),
     'a new game after the fault');
+
+  /* ---- and a fault just after the bid or the pass, whose button has gone ---- */
+  await bidOrPass(page, () => page.evaluate(() => {
+    SH.AI.act = () => { throw new Error('a fault for the test'); };
+  }));
+  const next = await until(page, n => n.button || n.action === 'Start a new game', 'the second fault, or Continue');
+  seen.afterOwn = seen.afterOwn || !next.button;
+  if (!next.button) check(next.focus !== 'BODY', 'after a fault on our own move focus is nowhere');
+  check(!errors.length, 'the page threw: ' + errors.slice(0, 3).join(' / '));
+  await page.close();
+}
+
+/* With a timed pace nothing takes focus when our card goes, so the next card does. */
+async function timed(browser, autofocus) {
+  const errors = [];
+  const page = await open(browser, autofocus, '900', errors);
+  await toThePlay(page);
+  for (let i = 0; i < 3; i++) {
+    const at = await until(page, n => n.mine, 'our turn at a timed pace');
+    if (i && autofocus) check(at.focus === 'hand', 'our turn came at a timed pace and focus was on ' + at.focus);
+    await page.evaluate(() => document.querySelector('#hand .card:not([aria-disabled="true"])').focus());
+    await page.keyboard.press('Enter');
+    const then = await until(page, n => n.cards > at.cards, 'our card at a timed pace');
+    check(then.focus === 'hand', 'we played a card at a timed pace and focus went to ' + then.focus);
+  }
   check(!errors.length, 'the page threw: ' + errors.slice(0, 3).join(' / '));
   await page.close();
 }
@@ -204,10 +261,13 @@ async function play(browser, autofocus) {
   try {
     await play(browser, true);
     await play(browser, false);
+    await timed(browser, true);
+    await timed(browser, false);
   } finally {
     await browser.close();
   }
   console.log('  we played the last card of the hand: ' + !!seen.ownLast);
+  console.log('  a fault came straight after our own bid or pass: ' + !!seen.afterOwn);
   console.log(game + ': ' + checks + ' checks of the wait-for-me pace');
   if (fails.length) {
     console.error('FAIL:');

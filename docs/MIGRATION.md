@@ -56,6 +56,8 @@ These are in `web/` here and not in the live games yet:
    new address has nothing cached. If the old address is ever updated in place, add a version to the
    script addresses first.
 2. Check every page there, and a real online table in each of the five games.
+   With JAWS and NVDA, in Hearts and Spades, stay on the card that will be chosen for you and press N
+   until your turn comes. The card should be read again. That has not been heard yet.
 3. Turn off the room deploys in TheWorkBench, then turn them on here. This repository needs:
    - the `CLOUDFLARE_API_TOKEN` secret
    - the `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_SUBDOMAIN` variables. Without the subdomain, the
