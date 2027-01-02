@@ -432,11 +432,14 @@ public sealed partial class AppTests : IDisposable
         Send(VirtualKeyShort.ENTER);
     }
 
+    /// <summary>A card's own name, without its state: "Nine of Diamonds".</summary>
+    private static string CardOf(string name) => name.Split(',')[0];
+
     /// <summary>
     /// When a turn moves focus to another card, the card it leaves must not be renamed first:
     /// a screen reader reads the new name of whatever has focus, so "cannot be played" was heard
     /// for the wrong card just before the right one. It takes a pace with time between the plays,
-    /// so that focus is resting on a card when the turn comes.
+    /// and focus resting at the far end of the hand, usually a suit that won't be led.
     /// </summary>
     [Fact]
     public void A_turn_moves_focus_before_the_card_it_leaves_is_renamed()
@@ -444,24 +447,19 @@ public sealed partial class AppTests : IDisposable
         CloseApp();
         Start("Brisk");
         StartGame("Hearts, four players", "Hearts");
-        static string Card(string name) => name.Split(',')[0];
-        var gate = new object();
-        var focused = "";
-        var renamed = 0;
-        var wrong = new List<string>();
+        // Numbered as they arrive, because asking for the name of what got focus takes a moment.
+        var events = new ConcurrentQueue<(int Order, bool IsFocus, string Name)>();
+        var arrived = 0;
         using var focus = _automation.RegisterFocusChangedEvent(e =>
         {
-            try { var n = Card(e.Name); lock (gate) focused = n; }
+            var order = Interlocked.Increment(ref arrived);
+            try { events.Enqueue((order, true, e.Name)); }
             catch (COMException) { }
         });
         using var names = _window.RegisterPropertyChangedEvent(TreeScope.Subtree, (_, _, value) =>
         {
-            if (value is not string name || !name.Contains("cannot be played", StringComparison.Ordinal)) return;
-            lock (gate)
-            {
-                renamed++;
-                if (Card(name) == focused) wrong.Add(name);
-            }
+            var order = Interlocked.Increment(ref arrived);
+            if (value is string name) events.Enqueue((order, false, name));
         }, _automation.PropertyLibrary.Element.Name);
         PassThree();
         for (var trick = 0; trick < 12; trick++)
@@ -469,45 +467,100 @@ public sealed partial class AppTests : IDisposable
             WaitToHear(t => t.Contains("Your turn", StringComparison.Ordinal), "the turn");
             Thread.Sleep(300);
             _heard.Clear();
-            // Focus is on a card that can be played, and it says so.
             var f = WaitForFocus(e => e.Parent?.Name == "Your hand", "the hand");
             Assert.DoesNotContain("cannot be played", f.Name, StringComparison.Ordinal);
             Send(VirtualKeyShort.ENTER);
+            Send(VirtualKeyShort.END);
         }
-        lock (gate)
+        Thread.Sleep(500);
+        string has = "", had = "";
+        var left = 0;
+        var wrong = new List<string>();
+        var trace = events.OrderBy(e => e.Order).ToList();
+        foreach (var (_, isFocus, name) in trace)
         {
-            Assert.True(renamed > 0, "no card was ever marked, so this proved nothing");
-            Assert.True(wrong.Count == 0, "Renamed while it had focus: " + string.Join(" ; ", wrong));
+            if (isFocus) (had, has) = (has, CardOf(name));
+            else if (!name.Contains("cannot be played", StringComparison.Ordinal)) continue;
+            else if (CardOf(name) == has) wrong.Add(name);
+            else if (CardOf(name) == had) left++;
+        }
+        var all = string.Join("\n", trace.Select(e => (e.IsFocus ? "focus  " : "rename ") + e.Name));
+        Assert.True(wrong.Count == 0, $"Renamed while it had focus: {string.Join(" ; ", wrong)}\n{all}");
+        Assert.True(left >= 3, $"only {left} cards were marked after focus left them, so this proved little\n{all}");
+    }
+
+    /// <summary>
+    /// A new game in the middle of a hand puts focus on its first card and on no other on the way,
+    /// even when the two hands share cards.
+    /// </summary>
+    [Fact]
+    public void A_new_game_mid_hand_goes_straight_to_its_first_card()
+    {
+        StartGame("Hearts, four players", "Hearts");
+        WaitForFocus(e => e.Parent?.Name == "Your hand", "a card");
+        var landed = new ConcurrentQueue<string>();
+        using var focus = _automation.RegisterFocusChangedEvent(e =>
+        {
+            try { if (e.ControlType == ControlType.ListItem) landed.Enqueue(CardOf(e.Name)); }
+            catch (COMException) { }
+        });
+        for (var game = 0; game < 12; game++)
+        {
+            Send(VirtualKeyShort.HOME);
+            for (var i = 0; i < 6; i++) Send(VirtualKeyShort.RIGHT);
+            var before = CardOf(Focused().Name);
+            landed.Clear();
+            Send(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_N);
+            WaitForFocus(e => e.Name == "No", "the question");
+            Type('y');
+            var first = WaitForFocus(e => e.Parent?.Name == "Your hand" && e.Properties.PositionInSet.ValueOrDefault == 1, "the first card");
+            Thread.Sleep(400);
+            var name = CardOf(first.Name);
+            Assert.Equal(name, CardOf(Focused().Name));
+            // The old card may get focus back as the question closes, before the new deal.
+            var stray = landed.Where(l => l != name && l != before).ToList();
+            Assert.True(stray.Count == 0, $"On the way to {name}, focus went to {string.Join(" ; ", stray)}");
         }
     }
 
-    /// <summary>Lines with the same words are separate items, each with its own place in the log.</summary>
+    /// <summary>
+    /// Lines with the same words are separate items, each with its own place in the log. Nearly
+    /// every game repeats a line by its eleventh trick; one that doesn't is played again.
+    /// </summary>
     [Fact]
     public void Every_line_of_the_log_has_its_own_position()
     {
-        StartGame("Hearts, four players", "Hearts");
-        PassThree();
-        for (var trick = 0; trick < 10; trick++)
+        for (var game = 0; game < 3; game++)
         {
+            if (game > 0)
+            {
+                CloseApp();
+                Start("Immediate");
+            }
+            StartGame("Hearts, four players", "Hearts");
+            PassThree();
+            for (var trick = 0; trick < 10; trick++)
+            {
+                WaitToHear(t => t.Contains("Your turn", StringComparison.Ordinal), "the turn");
+                _heard.Clear();
+                WaitForFocus(e => e.Parent?.Name == "Your hand", "the hand");
+                Send(VirtualKeyShort.ENTER);
+            }
             WaitToHear(t => t.Contains("Your turn", StringComparison.Ordinal), "the turn");
-            _heard.Clear();
-            WaitForFocus(e => e.Parent?.Name == "Your hand", "the hand");
-            Send(VirtualKeyShort.ENTER);
+            Type('g');
+            var line = WaitForFocus(e => e.Parent?.Name == "Game log", "the log");
+            var size = line.Properties.SizeOfSet.Value;
+            var seen = new List<string>();
+            for (var i = 1; i <= size; i++)
+            {
+                line = WaitForFocus(e => e.Parent?.Name == "Game log" && e.Properties.PositionInSet.ValueOrDefault == i, $"line {i} of the log");
+                Assert.NotEqual(string.Empty, line.Name);
+                seen.Add(line.Name);
+                Send(VirtualKeyShort.DOWN);
+            }
+            if (seen.Distinct().Count() < seen.Count) return;
         }
-        WaitToHear(t => t.Contains("Your turn", StringComparison.Ordinal), "the turn");
-        Type('g');
-        var line = WaitForFocus(e => e.Parent?.Name == "Game log", "the log");
-        var size = line.Properties.SizeOfSet.Value;
-        var seen = new List<string>();
-        for (var i = 1; i <= size; i++)
-        {
-            line = WaitForFocus(e => e.Parent?.Name == "Game log", "the log");
-            Assert.NotEqual(string.Empty, line.Name);
-            Assert.Equal((i, line.Name), (line.Properties.PositionInSet.Value, line.Name));
-            seen.Add(line.Name);
-            Send(VirtualKeyShort.DOWN);
-        }
-        Assert.True(seen.Distinct().Count() < seen.Count, "no line was repeated, so this proved nothing");
+        throw new Xunit.Sdk.XunitException("no game repeated a line, so this proved nothing");
     }
 
     [Fact]
