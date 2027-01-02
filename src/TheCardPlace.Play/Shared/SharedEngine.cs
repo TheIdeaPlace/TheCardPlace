@@ -32,6 +32,7 @@ public abstract class SharedEngine<TState, TAction> : IGameEngine<TState, TActio
     private TState _state = null!;
     private int _heard;
     private LegalMoves? _legal;
+    private string? _fault;
 
     /// <param name="game">The game's folder under web/.</param>
     /// <param name="viewer">The seat the state is drawn for.</param>
@@ -44,6 +45,25 @@ public abstract class SharedEngine<TState, TAction> : IGameEngine<TState, TActio
     }
 
     protected int Viewer { get; }
+
+    /// <inheritdoc/>
+    public event Action<string>? Faulted;
+
+    /// <summary>
+    /// A question for the rules. They should always have an answer, so an exception means the table
+    /// can't be trusted: it is reported once, and nothing more is asked of this table.
+    /// </summary>
+    private T Ask<T>(Func<T> question, T otherwise)
+    {
+        if (_fault is not null) return otherwise;
+        try { return question(); }
+        catch (Exception ex)
+        {
+            _fault = ex.Message;
+            Faulted?.Invoke(_fault);
+            return otherwise;
+        }
+    }
 
     /// <summary>The table's rules, for tests that break them on purpose.</summary>
     internal SharedRules Table => _rules;
@@ -58,6 +78,7 @@ public abstract class SharedEngine<TState, TAction> : IGameEngine<TState, TActio
             : JsonSerializer.Serialize(occupants.Select(o => o == Occupant.Human ? "human" : "bot")));
         _rules = rules;
         _heard = -1;
+        _fault = null;
         _state = state;
         Refresh();
         return state;
@@ -98,12 +119,13 @@ public abstract class SharedEngine<TState, TAction> : IGameEngine<TState, TActio
     public int? SeatToAct(TState state)
     {
         Check(state);
-        return _rules.SeatToAct is >= 0 and var seat ? seat : null;
+        return Ask<int?>(() => _rules.SeatToAct is >= 0 and var seat ? seat : null, null);
     }
 
     public ActionResult Apply(TState state, int seat, TAction action, RandomSource rng)
     {
         Check(state);
+        if (_fault is not null) return ActionResult.Faulted(_fault);
         _rng = rng;
         var answer = Parse<Answer>(_rules.Apply(seat, JsonSerializer.Serialize(Write(action), Web)));
         if (answer.Fatal) return ActionResult.Faulted(answer.Reason ?? "the game cannot continue");
@@ -126,15 +148,19 @@ public abstract class SharedEngine<TState, TAction> : IGameEngine<TState, TActio
 
     /// <summary>Why the viewer can't play a card they hold, in the rule's words; null when they can.</summary>
     public string? WhyNot(Card card) =>
-        Legal.Cards.Contains(card.Id) ? null : Legal.Refusals.GetValueOrDefault(card.Id, "not your turn");
+        Ask(() => Legal.Cards.Contains(card.Id) ? null : Legal.Refusals.GetValueOrDefault(card.Id, "not your turn"), null);
 
-    public bool CanDeal => _rules.CanDeal;
+    public bool CanDeal => Ask(() => _rules.CanDeal, false);
 
     /// <summary>Changes some of the settings. The game decides when each takes effect.</summary>
-    protected void Configure(object changes) => _rules.Configure(JsonSerializer.Serialize(changes, Web));
+    protected void Configure(object changes) => Ask(() =>
+    {
+        _rules.Configure(JsonSerializer.Serialize(changes, Web));
+        return true;
+    }, false);
 
-    /// <summary>A review sentence or the status line for the viewer, by its name in words.js.</summary>
-    public string Say(string which) => _rules.Say(which, Viewer);
+    /// <summary>A review sentence or the status line for the viewer, by its name in words.js. Empty after a fault.</summary>
+    public string Say(string which) => Ask(() => _rules.Say(which, Viewer), "");
 
     // ---- filling in the state ----
 

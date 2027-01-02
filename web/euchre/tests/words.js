@@ -25,7 +25,7 @@ for (let move = 0; move < 3000 && games < 6; move++) {
   for (let seat = 0; seat < 4; seat++) {
     for (const which of JSON.parse(H.words())) {
       const said = H.say(which, seat);
-      check(typeof said === 'string' && !/undefined|null|NaN|You is/.test(said), which + ': ' + said);
+      check(typeof said === 'string' && !/undefined|null|NaN|You is|You has/.test(said), which + ': ' + said);
     }
     /* A card counts from the moment it is played, and only once. */
     if (s.trump) {

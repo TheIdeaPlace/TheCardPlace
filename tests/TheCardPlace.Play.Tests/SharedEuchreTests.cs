@@ -211,6 +211,82 @@ public class SharedEuchreTests
     [Fact]
     public void The_warm_up_runs() => SharedEuchreEngine.WarmUp();
 
+    /// <summary>A table that has just stopped for the player's bid, or after a whole hand.</summary>
+    private static (EuchreSession Session, SharedEuchreEngine Engine, RecordingSpeaker Speaker) Stopped(EuchrePhase? at = null)
+    {
+        var settings = Table.Settings(GameKind.Euchre);
+        var speaker = new RecordingSpeaker();
+        var engine = new SharedEuchreEngine(0);
+        var s = new EuchreSession(settings, new Announcer(settings.Announcements, speaker), engine, new RandomSource(5));
+        s.Start();
+        for (var guard = 0; guard < 200 && at is not null && s.State.Phase != at; guard++)
+        {
+            Assert.True(s.IsMyTurn, s.Status);
+            switch (engine.Decide(s.State, 0, new RandomSource(1)))
+            {
+                case EuchreAction.Play p: s.Activate(Table.CardIn(s, p.Card)); break;
+                case EuchreAction.Discard d: s.Activate(Table.CardIn(s, d.Card)); break;
+                default: s.Secondary[^1].Action(); break;
+            }
+        }
+        if (at is not null) Assert.Equal(at, s.State.Phase);
+        speaker.Spoken.Clear();
+        return (s, engine, speaker);
+    }
+
+    private static void AssertBrokenOnce(EuchreSession s, RecordingSpeaker speaker)
+    {
+        Assert.True(s.IsBroken);
+        Assert.Single(speaker.Spoken, x => x.Text.Contains("fault", StringComparison.Ordinal));
+        Assert.Equal(GameSession.BrokenText, s.Status);
+        _ = (s.Hand, s.Seats, s.TableLines, s.TableNote, s.Scores, s.History, s.Secondary);
+        s.Advance();
+        Assert.False(s.IsBroken);
+    }
+
+    /// <summary>A question that fails is a fault too, whether the screen, a key or the turn asks it.</summary>
+    [Theory]
+    [InlineData("SH.Words.status")]
+    [InlineData("SH.Words.hand")]
+    [InlineData("SH.Host.legal")]
+    public void A_fault_in_a_question_stops_the_table(string broken)
+    {
+        var (s, engine, speaker) = Stopped(EuchrePhase.Play);
+        engine.Table.Engine.Execute(broken + " = function () { throw new Error('broken on purpose'); };");
+        if (broken == "SH.Words.hand") s.Announcer.Request(s.Reviews.First(r => r.Key == 'h').Text());
+        else if (broken == "SH.Words.status") _ = s.Status;
+        else
+        {
+            s.Activate(s.Hand.First(c => c.Playable));
+            _ = s.Hand;
+        }
+        AssertBrokenOnce(s, speaker);
+    }
+
+    [Theory]
+    [InlineData("SH.Host.canDeal")]
+    [InlineData("SH.Host.configure")]
+    [InlineData("SH.Words.prompt")]
+    [InlineData("SH.Words.status")]
+    public void A_fault_as_the_next_hand_is_dealt_stops_the_table(string broken)
+    {
+        var (s, engine, speaker) = Stopped(EuchrePhase.HandOver);
+        engine.Table.Engine.Execute(broken + " = function () { throw new Error('broken on purpose'); };");
+        s.Advance();
+        // The computer players may have had the whole bidding, so the turn can come round in the play.
+        for (var guard = 0; guard < 20 && !s.IsBroken && s.IsMyTurn; guard++) _ = s.Status;
+        AssertBrokenOnce(s, speaker);
+    }
+
+    [Fact]
+    public void The_computers_skill_can_change_between_hands()
+    {
+        var (s, engine, _) = Stopped(EuchrePhase.HandOver);
+        s.Settings.For(GameKind.Euchre).Difficulty = Difficulty.Easy;
+        s.Advance();
+        Assert.Contains("\"difficulty\":\"easy\"", engine.Table.Save(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_fault_stops_the_table_and_a_new_game_recovers()
     {

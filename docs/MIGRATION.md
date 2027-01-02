@@ -39,6 +39,9 @@ These are in `web/` here and not in the live games yet:
   hand. "Cards played" adds what has gone by suit, the end of a hand adds the running scores, and
   the end of a game says who reached the target. This also corrects "Who is here", which called
   every person "you", and the queen of spades in "Cards played".
+- Spades and Euchre use the Windows app's wording in the same way.
+- Euchre files the last hand of a game under that game. A table that was saved between two games by
+  the old code skips one game number, and nothing else about it is wrong.
 
 ## The switch-over
 
@@ -46,9 +49,10 @@ These are in `web/` here and not in the live games yet:
    saved settings carry over and the rooms accept it. Bring back the check in
    `web/shared/tests/wiring.js` that the publishing workflow covers every game. TheWorkBench's copy
    has it. Without it, a game can merge with every test passing and never reach the site.
-   Script addresses have no version, so a browser may mix an old page with new scripts, and Hearts
-   needs the new `words.js`. The new address has nothing cached. If the old address is ever
-   updated in place, add a version to the script addresses first.
+   Script addresses have no version, so a browser may mix an old page with new scripts, and every
+   game on the shared rules (Hearts, Spades and Euchre so far) needs its new `words.js`. The new
+   address has nothing cached. If the old address is ever updated in place, add a version to the
+   script addresses first.
 2. Check every page there, and a real online table in each of the five games.
 3. Turn off the room deploys in TheWorkBench, then turn them on here. This repository needs:
    - the `CLOUDFLARE_API_TOKEN` secret

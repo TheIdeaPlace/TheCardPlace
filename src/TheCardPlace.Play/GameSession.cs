@@ -176,6 +176,7 @@ public abstract class GameSession<TState, TAction> : GameSession
     {
         Engine = engine;
         _rng = rng ?? new RandomSource();
+        engine.Faulted += Break;
         State = CreateState();
         Controllers = Enumerable.Range(0, engine.Seats(State)).Select(i => i == Me ? SeatController.Local : SeatController.Computer).ToArray();
     }
@@ -215,8 +216,13 @@ public abstract class GameSession<TState, TAction> : GameSession
         OnNewGame();
         // The engine rebuilds from its config, so the config is brought up to date first: rules
         // changed in the hub take effect here. Its log starts again at one.
-        State = CreateState();
         IsBroken = false;
+        try { State = CreateState(); }
+        catch (Exception ex)
+        {
+            Break(ex.Message);
+            return;
+        }
         _lastEventId = 0;
         AddLog("New game.");
         Apply(StartAction);
@@ -390,6 +396,11 @@ public abstract class GameSession<TState, TAction> : GameSession
                 }
                 RaiseChanged();
             }
+            if (token.IsCancellationRequested) return;
+            Speak(held);
+            held = [];
+            RaiseChanged();
+            TurnCameToMe();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -398,12 +409,7 @@ public abstract class GameSession<TState, TAction> : GameSession
                 Speak(held);
                 Break(ex.Message);
             }
-            return;
         }
-        if (token.IsCancellationRequested) return;
-        Speak(held);
-        RaiseChanged();
-        TurnCameToMe();
     }
 
     /// <summary>Says it is the player's turn and moves focus to the first card they can play.</summary>

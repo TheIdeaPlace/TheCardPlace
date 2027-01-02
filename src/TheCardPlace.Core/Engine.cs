@@ -41,6 +41,12 @@ public interface IGameEngine<TState, TAction>
     /// usually does not.
     /// </summary>
     bool PausesBefore(TState state, TAction action);
+
+    /// <summary>
+    /// Raised once, with the cause, when a question rather than a move finds the table broken. A
+    /// move says so in its own result. Only an engine that can break has to raise it.
+    /// </summary>
+    event Action<string>? Faulted { add { } remove { } }
 }
 
 /// <summary>

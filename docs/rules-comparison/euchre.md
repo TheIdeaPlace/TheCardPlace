@@ -25,6 +25,7 @@ apply. What was decided for the ones a player could notice:
 
 - **D17, D18, D35, D38 and D40:** the Windows wording is used everywhere.
 - **D6, D9, D16, D37 and D42, and "Cards played" counting a card twice:** fixed.
+- **D34:** a new game says the opening sentence, and not the games won.
 - **D7, D8, D14, D32, D39, D41, D43 and D46:** not changed. Each platform keeps its own way of
   starting over, choosing names and showing the end of a hand. The web keeps its shorter
   announcements and its own reasons for a card that can't be played outside your turn.
