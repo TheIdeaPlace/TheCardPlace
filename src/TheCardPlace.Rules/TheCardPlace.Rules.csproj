@@ -19,6 +19,7 @@
     <EmbeddedResource Include="..\..\web\hearts\js\words.js" LogicalName="hearts/words.js" />
     <EmbeddedResource Include="..\..\web\spades\js\words.js" LogicalName="spades/words.js" />
     <EmbeddedResource Include="..\..\web\euchre\js\words.js" LogicalName="euchre/words.js" />
+    <EmbeddedResource Include="..\..\web\cribbage-multiplayer\js\words.js" LogicalName="cribbage-multiplayer/words.js" />
     <EmbeddedResource Include="..\..\web\shared\js\host.js" LogicalName="shared/host.js" />
   </ItemGroup>
 </Project>

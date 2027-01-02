@@ -25,6 +25,7 @@ public static class GameFactory
         foreach (var warm in new Action[]
         {
             Shared.SharedHeartsEngine.WarmUp, Shared.SharedSpadesEngine.WarmUp, Shared.SharedEuchreEngine.WarmUp,
+            Shared.SharedCribbageEngine.WarmUp,
         })
         {
             try { warm(); }
