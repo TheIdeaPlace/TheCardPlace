@@ -49,6 +49,15 @@ These are in `web/` here and not in the live games yet:
   hand, and can give the game to the wrong player.
 - Euchre files the last hand of a game under that game. A table that was saved between two games by
   the old code skips one game number, and nothing else about it is wrong.
+- The keyboard is never left nowhere. In the live games a played card, a bid, a pass or a throw to
+  the crib drops focus to the top of the page while the others play. Now it goes to the next card in
+  the hand, and after the last card to the button that deals the next hand, when that appears. The
+  "move focus on my turn" setting doesn't change this, and nobody who is somewhere is moved.
+  `web/shared/js/focus.js` does it for every game.
+- In Euchre, Cribbage and Sheephead the card being read keeps focus while the others play. So that
+  it isn't read out again after every play, a card in Euchre and Sheephead now says "not your turn
+  yet" rather than naming who is to play. The heading and W still name them.
+- Cards chosen to pass, bury, put back or throw stay chosen if an online table refuses the move.
 
 ## The switch-over
 
@@ -63,7 +72,9 @@ These are in `web/` here and not in the live games yet:
    buried in Sheephead.
 2. Check every page there, and a real online table in each of the five games.
    With JAWS and NVDA, in Hearts and Spades, stay on the card that will be chosen for you and press N
-   until your turn comes. The card should be read again. That has not been heard yet.
+   until your turn comes. The card should be read again. That has not been heard yet. In all five
+   games, at a timed pace, listen to what is said right after a bid, a pass and a played card, and
+   whether the move to the deal button interrupts reading after the last card.
 3. Turn off the room deploys in TheWorkBench, then turn them on here. This repository needs:
    - the `CLOUDFLARE_API_TOKEN` secret
    - the `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_SUBDOMAIN` variables. Without the subdomain, the

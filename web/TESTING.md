@@ -236,6 +236,9 @@ Every one of these exists because of a specific complaint from playing the game:
   another, and only findable by listening.
 - **The Continue button must not be rebuilt between opponent turns** — a fresh element takes focus
   and gets announced again, so twenty hands meant twenty "Continue button".
+- **The keyboard must never be left nowhere** when the control it was on goes, and must never be
+  moved when it is somewhere. `shared/js/focus.js` sees to both, and
+  `shared/tests/browser/focus.js` plays every game with real keys to check it.
 
 **`Cribbage/tests/ui-dom.js`** does the same for Cribbage, and the checks are deliberately the
 same ones — there is no reason to learn each lesson twice. It found four real defects on its first

@@ -150,6 +150,8 @@
     });
     SH.Table.onRejected(onRejected);
 
+    SH.Focus.keep({ home: home, actions: el.actions });
+
     loadSettings();
     el['setup-form'].addEventListener('submit', onStart);
     $('setup-rules').addEventListener('click', openRules);
@@ -381,6 +383,7 @@
     resetSpeech();
     refresh();
     lastActionsKey = null;
+    handFocus = 0;
     el['setup-section'].hidden = true;
     el['game-section'].hidden = false;
     el.log.innerHTML = '';
@@ -418,7 +421,6 @@
     clearTimeout(timer);
     selected = {};
     handFocus = 0;
-    lastActionsKey = null;
     /* Rule changes are handed over at a hand boundary, never part way through a
      * hand. The engine keeps the target a game started with until the next game. Offline only: online the rules
      * belong to the ROOM and are fixed when the table is made, or every client
@@ -435,7 +437,12 @@
     tick();
   }
 
-  function refresh() { state = SH.Table.view(); return state; }
+  function refresh() {
+    state = SH.Table.view();
+    /* A choice of cards is kept until the table has taken it, in case it says no. */
+    if (state && !(state.phase === 'discard' && !state.players[mySeat].hasDiscarded)) selected = {};
+    return state;
+  }
 
   /* A recovered backlog goes in the LOG and not through the speech queue.
    *
@@ -534,6 +541,7 @@
 
   function tick() {
     render();
+    var fresh = newMoment();
 
     /* Online, pace is not this browser's to set. settings.pace does not describe
      * how fast the player wants to read — it DRIVES THE ENGINE, by deciding when
@@ -542,14 +550,14 @@
      * timer would be two people trying to deal at once. */
     if (!SH.Table.isLocal()) {
       flush();
-      if (myMove()) focusForTurn();
+      if (myMove() && fresh) focusForTurn();
       return;
     }
 
     if (state.phase === 'roundOver' || state.phase === 'gameOver') {
       flush(); focusFirstAction(); return;
     }
-    if (myMove()) { flush(); focusForTurn(); return; }
+    if (myMove()) { flush(); if (fresh) focusForTurn(); return; }
     if (settings.pace < 0) { flush(); focusFirstAction(); return; }
     if (settings.pace > 0) flush();
     timer = setTimeout(function () {
@@ -572,20 +580,13 @@
 
   /* A move the table refused, or never answered.
    *
-   * FOCUS IS RESTORED BEFORE ANYTHING IS SAID. Offline a rejection is
-   * synchronous and focus never moves; online it can arrive after a re-render
-   * that has already destroyed the button the player was standing on, dropping
-   * focus to <body> — the worst outcome for somebody navigating by keyboard,
-   * because there is no way back except Tab from the top of the document. */
+   * The control the player was on is still there, or shared/js/focus.js puts
+   * them back on it. */
   function onRejected(info) {
     if (!info) return;
     if (info.reason) {
       alert_(sentence(info.reason) + (info.timedOut
         ? ' Nothing has been played. You can try again.' : ''));
-    }
-    if (state && myMove()) {
-      var cards = el.hand.querySelectorAll('.card');
-      if (cards.length && !el.hand.contains(document.activeElement)) focusCard(handFocus);
     }
     markRefused(info);
   }
@@ -1320,7 +1321,6 @@
   }
 
   function afterOwnMove() {
-    handFocus = 0;
     refresh();
     drain();
     tick();
@@ -1420,8 +1420,8 @@
     var hand = C.sortHand(raw);
 
     el.hand.classList.toggle('choosing', handMode === 'play');
-    el.hand.innerHTML = '';
     if (!hand.length) {
+      el.hand.innerHTML = '';
       var p = document.createElement('p');
       p.className = 'hint';
       p.textContent = state.phase === 'count' || state.phase === 'roundOver'
@@ -1431,6 +1431,8 @@
       return;
     }
 
+    var held = SH.Focus.heldCard(el.hand, hand);
+    if (held >= 0) handFocus = held;
     if (handFocus >= hand.length) handFocus = hand.length - 1;
     if (handFocus < 0) handFocus = 0;
 
@@ -1439,14 +1441,14 @@
       G.legalPlays(state, mySeat).forEach(function (c) { legalIds[c.id] = 1; });
       /* Start on a card the rules allow, rather than making the player arrow
        * past ones already ruled out. They can still reach every card. */
-      if (!legalIds[hand[handFocus].id]) {
+      if (held < 0 && !legalIds[hand[handFocus].id]) {
         for (var f = 0; f < hand.length; f++) {
           if (legalIds[hand[f].id]) { handFocus = f; break; }
         }
       }
     }
 
-    hand.forEach(function (c, i) {
+    SH.Focus.keepCards(el.hand, hand.map(function (c, i) {
       var b = document.createElement('button');
       b.type = 'button';
       b.className = cardClasses(c) + (c.id === refusedCard ? ' refused' : '');
@@ -1485,10 +1487,12 @@
       paintCard(b, c, { position: String(i + 1), tag: tag });
       label += ', card ' + (i + 1) + ' of ' + hand.length;
       b.setAttribute('aria-label', label);
-      b.addEventListener('click', function () { activateCard(c.id, i); });
-      b.addEventListener('focus', function () { handFocus = i; retab(); });
-      el.hand.appendChild(b);
-    });
+      /* Asked each time, because the button outlives its place in the hand. */
+      var place = function () { return [].indexOf.call(el.hand.children, b); };
+      b.addEventListener('click', function () { activateCard(c.id, place()); });
+      b.addEventListener('focus', function () { handFocus = place(); retab(); });
+      return b;
+    }));
   }
 
   function retab() {
@@ -1990,7 +1994,6 @@
     var names = C.listNames(ids.map(C.get));
     var r = SH.Table.act({ type: 'discard', cards: ids });
     if (r && r.ok === false) { alert_(sentence(r.reason)); return; }
-    selected = {};
     handFocus = 0;
     refresh();
     speech.push('You threw the ' + names + '.');
@@ -2015,33 +2018,61 @@
     return true;
   }
 
-  function focusForTurn() {
-    if (!mayTakeFocus()) return;
-
-    /* Cutting, counting and dealing are decided with a button; throwing and
-     * playing are decided with the cards.
-     *
-     * THE END OF A HAND IS A BUTTON PHASE TOO, and leaving it out dropped focus
-     * on to nothing at every online hand end. tick() returns early on the online
-     * branch — the room owns the pace, so there is no local loop to fall through
-     * to — which means this function, not focusFirstAction, is what runs there.
-     * `roundOver` was not in the list, so it fell through to focusCard on a hand
-     * that had just been rebuilt with no cards in it: focusCard finds nothing,
-     * returns quietly, and focus stays on the <body> the re-render left it on.
-     * The Deal button was on screen and unreachable except by tabbing from the
-     * top of the document. Offline it never happened, because the local branch
-     * calls focusFirstAction instead.
-     *
-     * The final fallback matters as much as the list: whatever the phase, if
-     * there is no card to land on, focus goes to the action area rather than
-     * nowhere. */
-    var buttonPhase = state.phase === 'cutForDeal' || state.phase === 'count' ||
+  /* Cutting, counting and dealing are decided with a button; throwing and
+   * playing are decided with the cards. THE END OF A HAND IS A BUTTON PHASE TOO:
+   * there are no cards then, and the Deal button is the only way on. */
+  function buttonPhase() {
+    return state.phase === 'cutForDeal' || state.phase === 'count' ||
       state.phase === 'roundOver' || state.phase === 'gameOver' ||
       (state.phase === 'play' && !G.legalPlays(state, mySeat).length);
+  }
 
-    if (!buttonPhase && el.hand.querySelector('.card')) { focusCard(handFocus); return; }
-    var b = el.actions.querySelector('button');
-    if (b) b.focus();
+  /* Where the player's move is made. The last resort matters as much as the
+   * rest: with no card to land on, it is the action area rather than nowhere. */
+  function turnControl() {
+    return !buttonPhase() && el.hand.querySelectorAll('.card')[handFocus] ||
+      el.actions.querySelector('button');
+  }
+
+  /* The turn focus was last moved for. Online this is asked again whenever the
+   * table changes, and somebody sitting down is not a new turn. */
+  var lastMoment = '';
+
+  function newMoment() {
+    var moment = [state.phase, state.turn, state.handNumber, state.countStage,
+      state.players[mySeat].hand.length, (state.trick || []).length, myMove()].join('|');
+    var isNew = moment !== lastMoment;
+    lastMoment = moment;
+    return isNew;
+  }
+
+  function focusForTurn() {
+    if (!mayTakeFocus()) return;
+    var cards = el.hand.querySelectorAll('.card');
+    /* Start on a card that can be played, though another was being read. */
+    if (handMode === 'play' && cards[handFocus] &&
+        cards[handFocus].getAttribute('aria-disabled') === 'true') {
+      for (var i = 0; i < cards.length; i++) {
+        if (cards[i].getAttribute('aria-disabled') !== 'true') { handFocus = i; break; }
+      }
+    }
+    var to = turnControl();
+    if (!to) return;
+    /* Focus may already be on this card. Leaving it first has the card read,
+     * which is how the player hears that the turn has come round. */
+    if (to === document.activeElement) to.blur();
+    to.focus();
+  }
+
+  /* Where somebody whose control has gone belongs: what there is to do, or the
+   * hand while others play. */
+  function home() {
+    if (!state || el['game-section'].hidden) return null;
+    if (myMove()) return turnControl();
+    if (SH.Table.isLocal() && settings.pace < 0) {
+      return el.actions.querySelector('button');
+    }
+    return el.hand.querySelectorAll('.card')[handFocus] || null;
   }
 
   function focusFirstAction() {

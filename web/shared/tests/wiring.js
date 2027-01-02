@@ -25,7 +25,7 @@ const root = path.join(__dirname, '..', '..');
 const repoRoot = path.join(root, '..');
 const gamesDir = path.basename(root);
 const GAMES = ['euchre', 'cribbage-multiplayer', 'sheephead-multiplayer', 'hearts', 'spades'];
-const SHARED = ['table.js', 'net.js', 'localserver.js'];
+const SHARED = ['table.js', 'net.js', 'localserver.js', 'focus.js'];
 
 /* room.js is shared too, but no browser page loads it — it is the Durable
  * Object, imported by each game's Worker. Checked separately below. */
