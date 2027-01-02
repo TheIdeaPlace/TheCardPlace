@@ -1,17 +1,21 @@
 import SwiftUI
 import CardCore
 import HeartsEngine
+import SharedHearts
 
-/// One game of hearts, from the person's chair. Owns the engine state, runs
-/// the computer players at the chosen pace, and turns every event into an
+/// One game of hearts, from the person's chair, on the shared rules. Runs the
+/// computer players at the chosen pace, and turns every event into an
 /// announcement and a log line.
 @MainActor
 @Observable
 final class HeartsSession: GameSession {
     static let me = 0
 
+    /// What this seat may see of the table, brought up to date after every move.
     private(set) var state: HeartsState
-    private var rng = RandomSource()
+    private(set) var status = ""
+    /// The rules' own table. Nil once it has broken, until a new game.
+    private var table: SharedHeartsTable?
     let announcer = Announcer()
     let gate = PaceGate()
     private let settings: AppSettings
@@ -36,8 +40,29 @@ final class HeartsSession: GameSession {
     init(settings: AppSettings) {
         self.settings = settings
         state = HeartsGame.createGame(Self.config(from: settings))
-        apply(.start)
+        openTable()
         runBots()
+    }
+
+    /// The shared rules' scripts, laid out in the app as they are in web/.
+    private static let scripts = Bundle.main.bundleURL.appendingPathComponent("rules")
+
+    /// A new table with the settings as they are now, and its first hand dealt.
+    private func openTable() {
+        lastEventId = 0
+        do {
+            let opened = try SharedHeartsTable(config: Self.config(from: settings), scripts: Self.scripts, viewer: Self.me)
+            table = opened
+            show(opened)
+            apply(.start)
+        } catch {
+            fault("\(error)")
+        }
+    }
+
+    private func show(_ table: SharedHeartsTable) {
+        state = table.state
+        status = table.status
     }
 
     /// The table as the settings describe it right now.
@@ -50,13 +75,15 @@ final class HeartsSession: GameSession {
 
     // MARK: - what the screen shows
 
-    var status: String { HeartsReview.status(state, seat: Self.me) }
     var me: HeartsPlayer { state.players[Self.me] }
-    var isMyTurn: Bool { HeartsGame.seatToAct(state) == Self.me }
+    var isMyTurn: Bool { state.phase == .play && table?.seatToAct == Self.me }
     var pace: Pace { settings.pace(for: .hearts) }
 
     var handItems: [HandCardItem] {
         let hand = me.hand
+        guard let table else {
+            return hand.map { HandCardItem(card: $0, description: HeartsCards.describe($0)) }
+        }
         switch state.phase {
         case .passing:
             let passed = state.passing[Self.me] != nil
@@ -67,12 +94,9 @@ final class HeartsSession: GameSession {
                              selected: selected.contains(c))
             }
         case .play where isMyTurn:
-            let legal = HeartsGame.legalPlays(state, seat: Self.me)
             return hand.map { c in
-                let ok = legal.contains(c)
-                return HandCardItem(card: c, description: HeartsCards.describe(c),
-                                    playable: ok,
-                                    reason: ok ? nil : HeartsGame.whyNot(state, seat: Self.me, card: c))
+                let why = table.whyNot(c)
+                return HandCardItem(card: c, description: HeartsCards.describe(c), playable: why == nil, reason: why)
             }
         default:
             return hand.map { HandCardItem(card: $0, description: HeartsCards.describe($0)) }
@@ -82,6 +106,7 @@ final class HeartsSession: GameSession {
     var handCapacity: Int { HeartsGame.handSize }
 
     var handHint: String {
+        guard table != nil else { return "" }
         switch state.phase {
         case .passing: return "Selects this card to pass"
         case .play: return isMyTurn ? "Plays this card" : ""
@@ -128,6 +153,9 @@ final class HeartsSession: GameSession {
 
     /// The button in the lower left corner, phase by phase.
     var primary: GameControl {
+        guard table != nil else {
+            return GameControl("Start a new game", key: "n") { [unowned self] in newGame() }
+        }
         switch state.phase {
         case .idle:
             return idle("Dealing")
@@ -147,16 +175,28 @@ final class HeartsSession: GameSession {
 
     var reviews: [ReviewItem] {
         [
-            ReviewItem("Hand", key: "h") { [unowned self] in HeartsReview.hand(state, seat: Self.me) },
-            ReviewItem("Trick", key: "t") { [unowned self] in HeartsReview.trick(state, seat: Self.me) },
-            ReviewItem("Last trick", key: "l") { [unowned self] in HeartsReview.lastTrick(state, seat: Self.me) },
-            ReviewItem("Scores", key: "s") { [unowned self] in HeartsReview.scores(state, seat: Self.me) },
-            ReviewItem("Points so far", key: "p") { [unowned self] in HeartsReview.pointsSoFar(state, seat: Self.me) },
-            ReviewItem("Cards played", key: "c") { [unowned self] in HeartsReview.cardsPlayed(state, seat: Self.me) },
-            ReviewItem("Play order", key: "o") { [unowned self] in HeartsReview.playOrder(state, seat: Self.me) },
-            ReviewItem("Who is here", key: "w") { [unowned self] in HeartsReview.who(state, seat: Self.me) },
+            ReviewItem("Hand", key: "h") { [unowned self] in review("hand") },
+            ReviewItem("Trick", key: "t") { [unowned self] in review("trick") },
+            ReviewItem("Last trick", key: "l") { [unowned self] in review("lastTrick") },
+            ReviewItem("Scores", key: "s") { [unowned self] in review("scores") },
+            ReviewItem("Points so far", key: "p") { [unowned self] in review("pointsSoFar") },
+            ReviewItem("Cards played", key: "c") { [unowned self] in review("cardsPlayed") },
+            ReviewItem("Play order", key: "o") { [unowned self] in review("playOrder") },
+            ReviewItem("Who is here", key: "w") { [unowned self] in review("who") },
             ReviewItem("Status") { [unowned self] in status }
         ]
+    }
+
+    /// A sentence from the shared rules, by its name in words.js.
+    private func review(_ which: String) -> String {
+        guard let table else { return Self.brokenText }
+        do {
+            return try table.say(which)
+        } catch {
+            // The menu speaks what this answers with.
+            fault("\(error)", speak: false)
+            return Self.brokenText
+        }
     }
 
     func name(_ seat: Int) -> String { state.players[seat].name }
@@ -164,6 +204,10 @@ final class HeartsSession: GameSession {
     // MARK: - what the person does
 
     func tap(_ item: HandCardItem) {
+        guard let table else {
+            announcer.error(Self.brokenText)
+            return
+        }
         switch state.phase {
         case .passing:
             guard state.passing[Self.me] == nil else {
@@ -184,7 +228,7 @@ final class HeartsSession: GameSession {
                 announcer.error("Not your turn. Waiting for \(name(state.turn)).")
                 return
             }
-            if let why = HeartsGame.whyNot(state, seat: Self.me, card: item.card) {
+            if let why = table.whyNot(item.card) {
                 announcer.error("\(item.card.name) cannot be played: \(why).")
                 return
             }
@@ -206,14 +250,13 @@ final class HeartsSession: GameSession {
             announcer.error("Choose exactly three cards to pass. \(selectionSummary)")
             return
         }
-        let cards = selected
+        guard apply(.pass(selected)) else { return }
         selected = []
-        apply(.pass(cards))
         runBots()
     }
 
     func nextHand() {
-        guard HeartsGame.canDeal(state) else { return }
+        guard table?.canDeal == true else { return }
         apply(.nextHand)
         runBots()
     }
@@ -222,13 +265,11 @@ final class HeartsSession: GameSession {
         botTask?.cancel()
         gate.cancel()
         selected = []
-        // The engine rebuilds its state from its config, so the config is
-        // brought up to date first: rules changed in the settings sheet take
-        // effect here, as the sheet promises. Its log starts again at one.
-        state.config = Self.config(from: settings)
-        lastEventId = 0
-        apply(.newGame)
-        apply(.start)
+        write("New game. Every score is back to nothing.")
+        announcer.say("New game. Every score is back to nothing.")
+        // A new table, so rules changed in the settings sheet take effect
+        // here, as the sheet promises.
+        openTable()
         runBots()
     }
 
@@ -238,17 +279,47 @@ final class HeartsSession: GameSession {
         announcer.clear()
     }
 
-    // MARK: - the engine
+    // MARK: - the rules
+
+    static let brokenText = "The game hit a fault and can't continue. Start a new game."
+
+    /// The table can't be trusted any more. Stop, say so, and offer a new game,
+    /// rather than wait for a move that will never come.
+    private func fault(_ cause: String, speak: Bool = true) {
+        botTask?.cancel()
+        gate.cancel()
+        table = nil
+        selected = []
+        status = Self.brokenText
+        write("Fault: \(cause)")
+        // Nothing is said after it. The log has what was still waiting.
+        announcer.clear()
+        if speak { announcer.error(Self.brokenText) }
+    }
+
+    /// One move through the rules, for any seat.
+    private func move(_ action: HeartsAction, seat: Int) -> ActionResult {
+        guard let table else { return .faulted(Self.brokenText) }
+        let r = table.apply(seat: seat, action)
+        if r.ok { show(table) }
+        if r.fault { fault(r.reason ?? "no cause given") }
+        return r
+    }
 
     @discardableResult
-    private func apply(_ action: HeartsAction, seat: Int = HeartsSession.me, speak: Bool = true) -> Bool {
-        let r = HeartsGame.applyAction(&state, seat: seat, action: action, rng: &rng)
-        if !r.ok {
+    private func apply(_ action: HeartsAction) -> Bool {
+        let r = move(action, seat: Self.me)
+        if r.ok {
+            drain(batch: false)
+        } else if !r.fault {
             announcer.error(r.reason?.asSentence ?? "That was refused.")
-            return false
         }
-        if speak { drain(batch: false) }
-        return true
+        return r.ok
+    }
+
+    private func write(_ text: String) {
+        logSerial += 1
+        log.insert(LogEntry(id: logSerial, text: text), at: 0)
     }
 
     /// New events into the log and, unless told to hold them, out loud.
@@ -257,10 +328,7 @@ final class HeartsSession: GameSession {
         let fresh = state.log.events(for: Self.me, since: lastEventId)
         guard !fresh.isEmpty else { return [] }
         lastEventId = fresh.last!.id
-        for e in fresh {
-            logSerial += 1
-            log.insert(LogEntry(id: logSerial, text: e.text), at: 0)
-        }
+        for e in fresh { write(e.text) }
         let texts = fresh.map(\.text)
         if !batch { announcer.say(batch: texts) }
         return texts
@@ -281,16 +349,26 @@ final class HeartsSession: GameSession {
         // it did.
         let batching = pace == .immediate || (!settings.speakEveryPlay && pace != .waitForMe)
         while !Task.isCancelled,
-              let seat = HeartsGame.seatToAct(state),
+              let seat = table?.seatToAct,
               state.players[seat].occupant == .bot {
             if state.phase == .play {
                 await gate.wait(pace)
                 if Task.isCancelled { return }
             }
-            guard let action = HeartsAI.decide(state, seat: seat, rng: &rng) else { break }
-            let r = HeartsGame.applyAction(&state, seat: seat, action: action, rng: &rng)
+            let action: HeartsAction
+            do {
+                guard let chosen = try table?.decide(seat: seat) else {
+                    fault("the computer could not find a move")
+                    break
+                }
+                action = chosen
+            } catch {
+                fault("\(error)")
+                break
+            }
+            let r = move(action, seat: seat)
             if !r.ok {
-                announcer.error("The computer's move was refused: \(r.reason ?? "no reason given").")
+                if !r.fault { fault("the computer's move was refused: \(r.reason ?? "no reason given")") }
                 break
             }
             if batching {
@@ -299,22 +377,22 @@ final class HeartsSession: GameSession {
                 drain(batch: false)
             }
         }
+        guard table != nil else { return }
         if !held.isEmpty { announcer.say(batch: held) }
         turnCameToMe()
     }
 
     /// Say it is your turn, and put VoiceOver on the first card you can play.
     private func turnCameToMe() {
-        guard state.phase == .play, isMyTurn else {
-            if state.phase == .passing, state.passing[Self.me] == nil, settings.autofocus {
+        guard isMyTurn else {
+            if table != nil, state.phase == .passing, state.passing[Self.me] == nil, settings.autofocus {
                 focus(me.hand.first?.id)
             }
             return
         }
         announcer.say(status)
         if settings.autofocus {
-            let legal = HeartsGame.legalPlays(state, seat: Self.me)
-            let first = HeartsCards.sortHand(me.hand).first { legal.contains($0) } ?? me.hand.first
+            let first = HeartsCards.sortHand(me.hand).first { table?.whyNot($0) == nil } ?? me.hand.first
             focus(first?.id)
         }
     }

@@ -53,6 +53,13 @@ final class HeartsUITests: XCTestCase {
         // The log is behind its button: a sheet, newest first.
         app.openAndCloseLog()
 
+        // The end of a hand gives the running scores too, in the shared rules' words.
+        app.logControl.tap()
+        let over = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Hand 1 over. This hand, ")).firstMatch
+        XCTAssert(over.waitForExistence(timeout: 3), "the log has the shared rules' end of hand")
+        XCTAssert(over.label.contains("Scores, "), over.label)
+        app.buttons["Done"].tap()
+
         // The review menu reads the scores.
         app.buttons["Review"].tap()
         let scores = app.buttons["Scores"]
