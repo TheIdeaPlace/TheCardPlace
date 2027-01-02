@@ -127,6 +127,9 @@
       config: config,
       players: players,
 
+      /* What this game is played to, which the setting in `config` may no longer be. */
+      target: state.target,
+
       gamesWon: state.gamesWon.slice(),
       gameNumber: state.gameNumber,
       gameOver: state.gameOver,
@@ -160,6 +163,7 @@
        * full reveals nothing that was not just said out loud. */
       countStage: state.countStage,
       countResults: clone(state.countResults),
+      lastCount: state.lastCount,
 
       /* The crib, and what each seat threw to it.
        *

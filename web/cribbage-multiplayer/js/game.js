@@ -48,7 +48,10 @@
 
   function other(i) { return 1 - i; }
 
-  function createGame(config) {
+  /* `match` is what carries over from the game before: gamesWon for each seat and
+   * the gameNumber the new one has. Left out for a first game. It is never read
+   * from the config, which a room takes from a player. */
+  function createGame(config, match) {
     var players = [];
     for (var i = 0; i < SEATS; i++) {
       players.push({
@@ -69,8 +72,12 @@
       config: config,
       players: players,
 
-      gamesWon: [0, 0],
-      gameNumber: 0,
+      /* What this game is played to. Kept apart from the setting, which can be
+       * changed during a game and then counts from the next one. */
+      target: config.targetScore || 121,
+
+      gamesWon: match ? match.gamesWon.slice() : [0, 0],
+      gameNumber: match ? match.gameNumber : 0,
       gameOver: false,
       gameWinner: -1,
 
@@ -105,6 +112,7 @@
       /* The count. 0 non-dealer's hand, 1 dealer's hand, 2 the crib, 3 done. */
       countStage: 0,
       countResults: [],
+      lastCount: '',            // the last count read out, kept into the next hand
 
       dealt: null,
       result: null,
@@ -158,6 +166,10 @@
 
   function nameOf(state, i) { return state.players[i].name; }
 
+  /* For a state or a view. A game saved before `target` was kept has only the
+   * setting. */
+  function targetOf(state) { return state.target || state.config.targetScore || 121; }
+
   /* Keeps messages grammatical when a player has left their name as "You". */
   function vb(state, i, third, second) {
     return state.players[i].name.toLowerCase() === 'you' ? second : third;
@@ -179,22 +191,19 @@
     return w[n] || n + ' points';
   }
 
-  /* Numbers as words, all the way to twenty-nine.
-   *
-   * Twenty-nine because that is the best hand in cribbage, and a list that stops
-   * at twelve leaves the two most memorable scores in the game — twenty-four and
-   * twenty-nine — read out as digits in the middle of a sentence of words. Most
-   * voices say "16" correctly; some say "one six", and the one time it matters
-   * is the one hand a player will tell people about. */
+  /* Numbers as words, up to ninety-nine: the best hand is twenty-nine, a refused
+   * card can take the count to forty, and a score can have further than that to
+   * go. Some voices read "29" in the middle of a sentence as "two nine". */
   var ONES = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
   var TEENS = ['ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen',
     'seventeen', 'eighteen', 'nineteen'];
+  var TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
 
   function numWord(n) {
     if (typeof n !== 'number' || n < 0 || n !== Math.floor(n)) return String(n);
     if (n < 10) return ONES[n];
     if (n < 20) return TEENS[n - 10];
-    if (n < 30) return 'twenty' + (n === 20 ? '' : '-' + ONES[n - 20]);
+    if (n < 100) return TENS[Math.floor(n / 10)] + (n % 10 ? '-' + ONES[n % 10] : '');
     return String(n);
   }
 
@@ -237,7 +246,9 @@
      * six" is what a cribbage player says and what they can check. */
     var byRank = {};
     cards.forEach(function (c) { (byRank[c.r] = byRank[c.r] || []).push(c); });
-    Object.keys(byRank).forEach(function (r) {
+    /* Lowest first, as the hand itself is read. */
+    C.RANKS.forEach(function (r) {
+      if (!byRank[r]) return;
       var n = byRank[r].length;
       if (n < 2) return;
       var pts = n === 2 ? 2 : n === 3 ? 6 : 12;
@@ -355,8 +366,9 @@
       state.gameWinner = -1;
       state.handNumber = 0;
       state.gameNumber++;
+      state.target = state.config.targetScore || 121;
       ev(state, 'info', 'A new game. Both scores back to nothing, and ' +
-        nameOf(state, state.dealer) + ' deals.');
+        nameOf(state, state.dealer) + vb(state, state.dealer, ' deals', ' deal') + '.');
     }
     if (state.gameNumber === 0) state.gameNumber = 1;
 
@@ -538,7 +550,7 @@
        * around a name and a score line. */
       { player: p, points: points, phrase: phrase,
         textPlain: nameOf(state, p) + ' +' + points + ' (' + phrase + ').' });
-    checkWinner(state);
+    checkWinner(state, p);
   }
 
   function scoreLine(state) {
@@ -551,45 +563,42 @@
    * Not at the end of the hand, not after the crib is counted. A non-dealer who
    * pegs out during the play wins before the dealer ever counts, and getting
    * that wrong hands games to the wrong player in exactly the situations that
-   * are most worth winning. Every call to award() checks. */
-  function checkWinner(state) {
-    if (state.gameOver) return true;
-    var target = state.config.targetScore || 121;
-    for (var i = 0; i < SEATS; i++) {
-      if (state.players[i].score < target) continue;
-      var loser = other(i);
-      var theirs = state.players[loser].score;
-      /* A skunk is being left under half way, and a double skunk under a
-       * quarter. Reported because it is the whole point of a bad night, not
-       * scored — this counts one game won either way, and says so. */
-      var skunk = theirs < Math.floor(target / 2) + 1
-        ? (theirs < Math.floor(target / 4) + 1 ? 'double skunk' : 'skunk') : null;
-      state.gameOver = true;
-      state.gameWinner = i;
-      state.gamesWon[i]++;
-      state.phase = 'gameOver';
-      state.result = {
-        gameOver: true, winner: i, scores: [state.players[0].score, state.players[1].score],
-        skunk: skunk
-      };
-      ev(state, 'result', nameOf(state, i) + vb(state, i, ' wins', ' win') + ', ' +
-        state.players[i].score + ' to ' + theirs +
-        (skunk ? ' — a ' + skunk + '.' : '.') +
-        ' Games: ' + nameOf(state, 0) + ' ' + state.gamesWon[0] + ', ' +
-        nameOf(state, 1) + ' ' + state.gamesWon[1] + '. Deal to start another.');
-      recordHand(state);
-      /* THE DEAL PASSES HOWEVER THE HAND ENDED.
-       *
-       * doNext rotates on the path where nobody won, and every game-ending hand
-       * returns before ever reaching it — so the same player dealt the last hand
-       * of one game and the first hand of the next, and took two cribs running,
-       * at every game boundary. Rotated AFTER recordHand so the record names the
-       * dealer of the hand it describes rather than whoever is about to deal. */
-      state.dealer = other(state.dealer);
-      state.turn = state.dealer;
-      return true;
-    }
-    return false;
+   * are most worth winning. Every call to award() checks, for the player who
+   * has just scored: nobody else can have got there. */
+  function checkWinner(state, i) {
+    if (state.gameOver) return;
+    var target = targetOf(state);
+    if (state.players[i].score < target) return;
+    var loser = other(i);
+    var theirs = state.players[loser].score;
+    /* A skunk is being left under half way, and a double skunk under a
+     * quarter. Reported because it is the whole point of a bad night, not
+     * scored — this counts one game won either way, and says so. */
+    var skunk = theirs < Math.floor(target / 2) + 1
+      ? (theirs < Math.floor(target / 4) + 1 ? 'double skunk' : 'skunk') : null;
+    state.gameOver = true;
+    state.gameWinner = i;
+    state.gamesWon[i]++;
+    state.phase = 'gameOver';
+    state.result = {
+      gameOver: true, winner: i, scores: [state.players[0].score, state.players[1].score],
+      skunk: skunk
+    };
+    ev(state, 'result', nameOf(state, i) + vb(state, i, ' wins', ' win') + ', ' +
+      state.players[i].score + ' to ' + theirs +
+      (skunk ? ' — a ' + skunk + '.' : '.') +
+      ' Games: ' + nameOf(state, 0) + ' ' + state.gamesWon[0] + ', ' +
+      nameOf(state, 1) + ' ' + state.gamesWon[1] + '. Deal to start another.');
+    recordHand(state);
+    /* THE DEAL PASSES HOWEVER THE HAND ENDED.
+     *
+     * doNext rotates on the path where nobody won, and every game-ending hand
+     * returns before ever reaching it — so the same player dealt the last hand
+     * of one game and the first hand of the next, and took two cribs running,
+     * at every game boundary. Rotated AFTER recordHand so the record names the
+     * dealer of the hand it describes rather than whoever is about to deal. */
+    state.dealer = other(state.dealer);
+    state.turn = state.dealer;
   }
 
   /* ---------------- the play ---------------- */
@@ -623,7 +632,7 @@
       return 'that card is not in your hand';
     }
     if (state.count + C.value(card) > 31) {
-      return 'it would take the count to ' + (state.count + C.value(card)) + ', past thirty-one';
+      return 'it would take the count to ' + numWord(state.count + C.value(card)) + ', past thirty-one';
     }
     return '';
   }
@@ -784,6 +793,8 @@
       vb(state, state.turn, ' counts', ' count') + ' first.');
   }
 
+  function sayCount(state, text) { state.lastCount = ev(state, 'count', text).text; }
+
   /* ---------------- the count ----------------
    *
    * Stepped, and each seat counts its own hand, which is what happens at a real
@@ -798,9 +809,9 @@
     if (state.countStage === 0) {
       var a = scoreHand(state.players[nonDealer].kept, state.starter, false);
       state.countResults.push({ who: nonDealer, kind: 'hand', result: a });
-      ev(state, 'count', cap(poss(state, nonDealer)) + ' hand: ' +
+      sayCount(state, cap(poss(state, nonDealer)) + ' hand: ' +
         C.listNames(C.sortHand(state.players[nonDealer].kept)) + ' with the ' +
-        C.name(state.starter) + '. ' + describeScore(a) + '.');
+        C.name(state.starter) + '. ' + cap(describeScore(a)) + '.');
       award(state, nonDealer, a.total, numWord(a.total) + ' for the hand');
       if (state.gameOver) return true;
       state.countStage = 1;
@@ -810,9 +821,9 @@
     if (state.countStage === 1) {
       var b = scoreHand(state.players[state.dealer].kept, state.starter, false);
       state.countResults.push({ who: state.dealer, kind: 'hand', result: b });
-      ev(state, 'count', cap(poss(state, state.dealer)) + ' hand: ' +
+      sayCount(state, cap(poss(state, state.dealer)) + ' hand: ' +
         C.listNames(C.sortHand(state.players[state.dealer].kept)) + ' with the ' +
-        C.name(state.starter) + '. ' + describeScore(b) + '.');
+        C.name(state.starter) + '. ' + cap(describeScore(b)) + '.');
       award(state, state.dealer, b.total, numWord(b.total) + ' for the hand');
       if (state.gameOver) return true;
       state.countStage = 2;
@@ -822,9 +833,9 @@
     /* The crib, which nobody has seen until this moment. */
     var c = scoreHand(state.crib, state.starter, true);
     state.countResults.push({ who: state.dealer, kind: 'crib', result: c });
-    ev(state, 'count', cap(poss(state, state.dealer)) + ' crib: ' +
+    sayCount(state, cap(poss(state, state.dealer)) + ' crib: ' +
       C.listNames(C.sortHand(state.crib)) + ' with the ' + C.name(state.starter) + '. ' +
-      describeScore(c) + '.');
+      cap(describeScore(c)) + '.');
     award(state, state.dealer, c.total, numWord(c.total) + ' for the crib');
     if (state.gameOver) return true;
 
@@ -998,7 +1009,7 @@
       return (i + 1) + ' ' + p.name + (i === seat ? ' (you)' : '') +
         ' [' + (p.occupant === 'human' ? 'person' : p.occupant === 'away' ? 'away' : 'computer') + ']';
     }).join(', '));
-    L.push('Playing to ' + (state.config.targetScore || 121) +
+    L.push('Playing to ' + targetOf(state) +
       '. Opponent skill: ' + (state.config.difficulty || 'normal') + '.');
     L.push('');
     var failed = state.history.filter(function (h) { return h.problems && h.problems.length; });
@@ -1026,8 +1037,7 @@
 
   function pushHand(L, state, h) {
     L.push('--- Hand ' + h.handNumber + ' (game ' + h.gameNumber + ') ---');
-    L.push('Dealer: ' + state.players[h.dealer === 0 ? 1 : 0].name + '’s deal was previous; ' +
-      'crib belonged to ' + state.players[h.counts.length ? h.counts[h.counts.length - 1].who : 0].name);
+    L.push('Dealer: ' + state.players[h.dealer].name + ', whose crib it was');
     (h.dealt && h.dealt.hands ? h.dealt.hands : []).forEach(function (ids, i) {
       L.push('  ' + pad(state.players[i].name + ' dealt', 18) + ' ' + cardList(ids));
     });
@@ -1149,6 +1159,15 @@
           if (!Array.isArray(action.cards) || action.cards.length !== 2) {
             return { ok: false, reason: 'choose exactly two cards' };
           }
+          if (action.cards[0] === action.cards[1]) {
+            return { ok: false, reason: 'choose two different cards' };
+          }
+          for (var n = 0; n < 2; n++) {
+            var held = state.players[seat].hand.some(function (c) { return c.id === action.cards[n]; });
+            if (held) continue;
+            var asked = C.get(action.cards[n]);
+            return { ok: false, reason: asked && asked.id === action.cards[n] ? 'the ' + C.name(asked) + ' is not in your hand' : 'that is not a card' };
+          }
           return doDiscard(state, seat, action.cards)
             ? { ok: true } : { ok: false, reason: 'those cards could not be thrown' };
 
@@ -1211,6 +1230,7 @@
     vb: vb,
     poss: poss,
     createGame: createGame,
+    targetOf: targetOf,
     newHand: newHand,
     other: other,
     seatToAct: seatToAct,

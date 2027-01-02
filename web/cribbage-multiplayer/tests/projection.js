@@ -54,6 +54,7 @@ const RULINGS = {
   starter: 'public the moment it is turned',
   pile: 'public — laid face up', runStart: 'public — derivable from the counts anyway',
   count: 'public', goSaid: 'public', lastPlayer: 'public',
+  target: 'public', lastCount: 'public — the last count, as it was announced',
   countStage: 'public', countResults: 'public — each stage is announced as it is reached',
   dealt: 'PRIVATE until the hand is over',
   result: 'gated on the hand being over',
