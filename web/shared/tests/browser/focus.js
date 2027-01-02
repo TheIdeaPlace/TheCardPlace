@@ -30,13 +30,21 @@ function prepare(seed) {
   Math.random = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
   /* The pace the test asks for is 900, and it needn't take that long. */
   const real = window.setTimeout;
-  window.setTimeout = (f, ms, ...a) => real(f, ms === 900 ? 90 : ms, ...a);
+  window.setTimeout = (f, ms, ...a) => real(f, ms === 900 && !T.slow ? 90 : ms, ...a);
 
-  const T = window.T = { focused: [], drop: false };
+  const T = window.T = { focused: [], drop: false, slow: false };
   const where = a => !a || a === document.body ? 'nowhere'
     : a.closest('dialog') ? 'dialog' : a.closest('#hand') ? 'hand' : a.closest('#actions') ? 'action'
     : a.closest('#log') ? 'log' : a.id || a.tagName;
-  document.addEventListener('focusin', e => T.focused.push(where(e.target) + ':' + (e.target.dataset.id || e.target.textContent.slice(0, 30))));
+  document.addEventListener('focusin', e => {
+    const now = T.look();
+    T.focused.push(where(e.target) + ':' + (e.target.dataset.id || e.target.textContent.slice(0, 30)));
+    T.onTurn = T.onTurn || !!now && now.mine && !now.pending && (e.target.getAttribute('aria-disabled') !== 'true' || 'blocked');
+  });
+  T.said = [];
+  document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('[aria-live], [role="alert"], [role="status"]')
+    .forEach(n => new MutationObserver(() => n.textContent.trim() && T.said.push(n.textContent))
+      .observe(n, { childList: true, characterData: true, subtree: true })));
   const actions = () => [...document.querySelectorAll('#actions button')];
   const cards = () => [...document.querySelectorAll('#hand .card')];
 
@@ -50,7 +58,7 @@ function prepare(seed) {
       : v.phase === 'cutForDeal' || SH.Game.seatToAct(v) === me);
     const old = [...document.querySelectorAll('#hand [tabindex="0"]')];
     return {
-      phase: v.phase, over, mine, pending: !!SH.Table.pending(),
+      phase: v.phase, over, mine, pace: document.getElementById('opt-pace').value, pending: !!SH.Table.pending(),
       focus: where(a), card: a && a.dataset && a.dataset.id, label: a && a.textContent.slice(0, 40),
       cards: cards().length,
       buttons: actions().map(b => b.textContent),
@@ -62,6 +70,7 @@ function prepare(seed) {
   T.next = passBids => {
     const v = SH.Table.view(), now = T.look();
     const find = re => actions().find(b => re.test(b.textContent));
+    if (!now.mine && !now.over) return find(/^Continue/);
     const bid = document.getElementById('bid-select');
     if (bid) {
       if (!bid.value) { bid.value = '3'; bid.dispatchEvent(new Event('change', { bubbles: true })); }
@@ -164,30 +173,57 @@ async function press(page, passBids) {
     const n = T.next(passBids);
     n.focus();
     T.focused = [];
-    return { what: n.dataset.id || n.textContent, choosing: n.hasAttribute('aria-pressed') };
+    T.onTurn = false;
+    const ids = [...document.querySelectorAll('#hand .card')].map(c => c.dataset.id);
+    const at = ids.indexOf(n.dataset.id);
+    return { what: n.dataset.id || n.textContent, choosing: n.hasAttribute('aria-pressed'),
+      next: at < 0 ? null : ids[at + 1] || ids[at - 1] };
   }, passBids);
   await page.keyboard.press('Enter');
   return Object.assign(did, { was });
 }
 
 /* A whole hand and into the next, asking after every step. */
-async function hand(browser, autofocus, passBids, seed) {
+async function hand(browser, autofocus, passBids, seed, pace = '900') {
   const errors = [];
-  const page = await open(browser, autofocus, errors, { seed });
-  const tag = (autofocus ? 'on' : 'off') + ', ';
-  let now = await until(page, ours, 'the first turn');
+  const page = await open(browser, autofocus, errors, { seed, pace });
+  const tag = 'pace ' + pace + ', ' + (autofocus ? 'on' : 'off') + ', ';
+  /* At the wait-for-me pace, Continue is ours to press too. */
+  const ready = n => ours(n) || (pace === '-1' && !n.pending && n.buttons.some(b => /^Continue/.test(b)));
+  let now = await until(page, ready, 'the first turn');
   placed(now, tag + 'the game began');
   let plays = 0;
-  for (let i = 0; i < 90 && !now.over; i++) {
-    const phase = now.phase;
+  for (let i = 0; i < 140 && !now.over; i++) {
+    const phase = now.phase, mine = now.mine;
+    const asks = pace === '900' && i % 2 === 1;
+    await page.evaluate(slow => { T.slow = slow; }, asks);
     const did = await press(page, passBids);
     const when = tag + 'after "' + did.what + '" in ' + phase;
     if (did.choosing) { placed(now = await look(page), when); continue; }
-    await until(page, n => n.moment !== did.was.moment, 'the move to land: ' + did.what, n => placed(n, when));
-    now = await until(page, ours, 'our turn', n => placed(n, when));
-    const moves = await page.evaluate(() => T.focused);
+    const first = await until(page, n => n.moment !== did.was.moment, 'the move to land: ' + did.what,
+      n => pace === '0' || placed(n, when));
+    if (pace === '900' && phase === 'play' && did.next && !first.mine && !first.over) {
+      check(first.card === did.next, when + ', focus went to ' + (first.card || first.focus) + ', not the next card, ' + did.next);
+      saw('the next card');
+      if (asks) {
+        /* It can't be played yet, and has to say so. */
+        await page.evaluate(() => { T.said = []; });
+        await page.keyboard.press('Enter');
+        await sleep(400);
+        const said = await page.evaluate(() => T.said.join(' '));
+        check(/cannot play|Not your turn/i.test(said), when + ', Enter on the next card said: ' + said);
+        saw('a card that waits');
+      }
+    }
+    now = await until(page, ready, 'our turn', n => pace === '0' && !ready(n) || placed(n, when));
+    const moves = await page.evaluate(() => T.focused), turn = await page.evaluate(() => T.onTurn);
+    if (autofocus && now.mine && now.phase === 'play' && mine) {
+      check(turn, when + ', our turn came and nothing was focused for it');
+      if (!/hearts|spades/.test(game)) check(turn !== 'blocked', when + ', our turn came on a card that cannot be played');
+      saw('told of the turn');
+    }
     /* Once to somewhere to wait, and once when the turn comes. */
-    check(moves.length <= (autofocus ? 2 : 1), when + ', focus moved ' + moves.length + ' times: ' + moves.join(', '));
+    check(moves.length <= (autofocus && pace !== '0' ? 2 : 1), when + ', focus moved ' + moves.length + ' times: ' + moves.join(', '));
     if (moves.length) saw('moved on after ' + phase);
     if (phase === 'play') plays++;
   }
@@ -195,18 +231,19 @@ async function hand(browser, autofocus, passBids, seed) {
   check(now.focus === 'action', tag + 'the hand ended and focus was ' + now.focus);
   check(plays > 3, tag + 'only ' + plays + ' plays');
   await page.keyboard.press('Enter');
-  now = await until(page, n => !n.over && ours(n), 'the next hand');
+  now = await until(page, n => !n.over && ready(n), 'the next hand');
   placed(now, tag + 'the next hand began');
   check(!errors.length, 'the page threw: ' + errors.slice(0, 3).join(' / '));
   await page.close();
 }
 
 async function toThePlay(page) {
-  let now = await until(page, ours, 'our turn');
-  for (let i = 0; i < 40 && now.phase !== 'play'; i++) {
+  const ready = n => ours(n) || (!n.pending && n.buttons.some(b => /^Continue/.test(b)) && n.pace === '-1');
+  let now = await until(page, ready, 'our turn');
+  for (let i = 0; i < 60 && !(now.phase === 'play' && now.mine); i++) {
     const did = await press(page, false);
     if (!did.choosing) await until(page, n => n.moment !== did.was.moment, 'the move to land: ' + did.what);
-    now = await until(page, ours, 'our turn');
+    now = await until(page, ready, 'our turn');
   }
   return now;
 }
@@ -262,6 +299,113 @@ async function dialog(browser, autofocus) {
     placed(now, 'the dialog closed on a control that had gone');
     saw('a control went behind a dialog');
   }
+  await page.close();
+}
+
+/* A held key is one press, whatever focus does under it. */
+async function held(browser, autofocus, pace, key) {
+  const page = await open(browser, autofocus, [], { seed: 7, pace });
+  await toThePlay(page);
+  const was = await look(page);
+  await page.evaluate(() => T.next(false).focus());
+  for (let i = 0; i < 20; i++) { await page.keyboard.down(key); await sleep(20); }
+  await page.keyboard.up(key);
+  const now = await look(page);
+  check(now.cards === was.cards - 1, key + ' was held at pace ' + pace + ' and played ' + (was.cards - now.cards) + ' cards');
+  saw('a key held');
+  await page.close();
+}
+
+/* Is this number a card we can play at the first turn of the held-key deal? */
+async function playable(browser, key) {
+  const page = await open(browser, false, [], { seed: 7, pace: '0' });
+  await toThePlay(page);
+  const can = await page.evaluate(i => {
+    const c = document.querySelectorAll('#hand .card')[i];
+    return !!c && c.getAttribute('aria-disabled') !== 'true';
+  }, Number(key) - 1);
+  await page.close();
+  return can;
+}
+
+/* Away from the cards: making a table, the help, and the end of the log. */
+async function elsewhere(browser) {
+  const page = await open(browser, false, [], { seed: 7 });
+  await toThePlay(page);
+  if (await page.$('#a11y-to-rules')) {
+    await page.focus('#btn-a11y');
+    await page.keyboard.press('Enter');
+    await page.focus('#a11y-to-rules');
+    await page.keyboard.press('Enter');
+    await sleep(80);
+    const at = await look(page);
+    check(at.focus === 'rules-h', 'the help sent us to the rules and focus went to ' + at.focus);
+    saw('the rules from the help');
+  }
+  await page.evaluate(() => {
+    const log = document.getElementById('log');
+    while (log.children.length < 200) {
+      const li = document.createElement('li');
+      li.tabIndex = -1;
+      li.textContent = 'old';
+      log.appendChild(li);
+    }
+  });
+  const now = await look(page);
+  await page.evaluate(() => { T.next(false).click(); document.querySelector('#log li:last-child').focus(); });
+  await until(page, n => n.moment !== now.moment, 'something to be logged');
+  await sleep(300);
+  const at = await look(page);
+  check(at.focus === 'log', 'the oldest entry went while it was read, and focus went to ' + at.focus);
+  saw('the end of the log');
+  await page.close();
+
+  const lobby = await browser.newPage();
+  await lobby.evaluateOnNewDocument(prepare, 7);
+  await lobby.goto(pathToFileURL(path.join(root, 'index.html')).href, { waitUntil: 'load' });
+  await lobby.evaluate(() => {
+    SH.Net.createTable = () => new Promise((_, no) => setTimeout(() => no(new Error('no')), 100));
+    (document.getElementById('play-online') || document.getElementById('setup-online')).click();
+    document.getElementById('lobby-create').focus();
+  });
+  await lobby.keyboard.press('Enter');
+  await sleep(300);
+  const on = await lobby.evaluate(() => document.activeElement.id);
+  check(on === 'lobby-create', 'a table could not be made and focus was on ' + (on || 'nothing'));
+  saw('a table not made');
+  await lobby.close();
+}
+
+/* Into a game from the lobby, on our turn, and then somebody else sits down. */
+async function entering(browser) {
+  const page = await browser.newPage();
+  await page.evaluateOnNewDocument(prepare, 7);
+  await page.goto(pathToFileURL(path.join(root, 'index.html')).href, { waitUntil: 'load' });
+  await page.evaluate(() => {
+    /* The browser remembers it from the last page, and only on can move anybody. */
+    const auto = document.getElementById('opt-autofocus');
+    auto.checked = true;
+    auto.dispatchEvent(new Event('change', { bubbles: true }));
+    SH.Net.connect = (o, fn) => SH.LocalServer.create({ config: { names: ['a', 'b', 'c', 'd'], numPlayers: 4 }, botDelay: 30, latency: 10 }).connect(null, fn);
+    (document.getElementById('play-online') || document.getElementById('setup-online')).click();
+    document.getElementById('lobby-code').value = 'ABCDE';
+    document.getElementById('lobby-code').focus();
+  });
+  await page.keyboard.press('Enter');
+  await sleep(120);
+  await page.focus('#lobby-start');
+  await page.keyboard.press('Enter');
+  const now = await until(page, n => n.phase !== 'idle' && ours(n), 'our turn from the lobby');
+  await sleep(60);
+  placed(await look(page), 'we came in from the lobby');
+  await page.focus('#btn-settings');
+  for (let i = 0; i < 2; i++) {
+    await page.evaluate(() => T.server.start());
+    await sleep(60);
+    const at = await look(page);
+    check(at.focus === 'btn-settings', 'we came in from the lobby, went to Settings in ' + now.phase + ', and were moved to ' + at.focus);
+  }
+  saw('in from the lobby');
   await page.close();
 }
 
@@ -360,7 +504,8 @@ async function clearing(browser, seed) {
 const SEEDS = /sheephead/.test(game) ? [1, 3] : [20260825, 7];
 
 /* What each game can't help but come to. If it stops, this has stopped looking. */
-const MUST = ['moved on after play', 'left at the log', 'left at the toolbar', 'left at nothing, by clicking',
+const MUST = ['moved on after play', 'the next card', 'a card that waits', 'told of the turn', 'a key held',
+  'the end of the log', 'a table not made', 'in from the lobby', 'left at the log', 'left at the toolbar', 'left at nothing, by clicking',
   'a card refused', 'the table sent again', 'a move never answered']
   .concat(/hearts|spades/.test(game) ? [] : ['a control went behind a dialog'])
   .concat(game === 'hearts' ? ['moved on after passing', 'a selection cleared'] : [])
@@ -377,11 +522,21 @@ const MUST = ['moved on after play', 'left at the log', 'left at the toolbar', '
     for (const autofocus of [true, false]) {
       await hand(browser, autofocus, false, SEEDS[0]);
       await hand(browser, autofocus, true, SEEDS[1]);
+      await hand(browser, autofocus, false, SEEDS[0], '0');
+      await hand(browser, autofocus, false, SEEDS[0], '-1');
+      for (const pace of ['0', '900', '-1']) await held(browser, autofocus, pace, 'Enter');
+      if (!/hearts|spades/.test(game)) {
+        for (const key of '123456') {
+          if (await playable(browser, key)) { await held(browser, autofocus, '0', key); break; }
+        }
+      }
       await dialog(browser, autofocus);
       dialogs += seen['a control went behind a dialog'] || 0;
       seen['a control went behind a dialog'] = 0;
       await online(browser, autofocus, SEEDS[0]);
     }
+    await elsewhere(browser);
+    await entering(browser);
     await leftAlone(browser);
     await clearing(browser, SEEDS[0]);
     seen['a control went behind a dialog'] = dialogs === 2;

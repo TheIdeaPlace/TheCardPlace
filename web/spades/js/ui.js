@@ -1028,6 +1028,10 @@
     if (b) b.focus();
   }
 
+  function othersMoving() {
+    return !!server && pace === 0 && !stopped && whoActs() >= 0 && state.turn !== mySeat;
+  }
+
   function handPhase() {
     return state.phase === 'play' && state.turn === mySeat &&
       !!el.hand.querySelector('.card:not([aria-disabled="true"])');
@@ -1099,13 +1103,6 @@
 
     var inHand = e.target.classList && e.target.classList.contains('card');
 
-    /* A held key is one press. Focus goes from a card to Continue and stays
-     * there, so Enter repeating would play the rest of the trick. */
-    if (e.repeat && (e.key === 'n' || e.key === 'N' ||
-        (e.key === 'Enter' && (inHand || e.target.id === 'tool-next' || el.actions.contains(e.target))))) {
-      e.preventDefault();
-      return;
-    }
     if (inHand && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
       e.preventDefault();
       handFocus += e.key === 'ArrowRight' ? 1 : -1;
@@ -1706,7 +1703,7 @@
       }
     });
     SH.Table.onFault(onFault);
-    SH.Focus.keep({ home: home, actions: el.actions });
+    SH.Focus.keep({ home: home, busy: othersMoving, hand: el.hand, actions: el.actions, log: el.log });
     SH.Table.onRejected(function (info) {
       say(info && info.reason ? info.reason : 'That move was not accepted.',
         { assertive: true, request: true });

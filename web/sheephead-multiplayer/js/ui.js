@@ -169,7 +169,7 @@
       markRefused(info);
     });
 
-    SH.Focus.keep({ home: home, actions: el.actions });
+    SH.Focus.keep({ home: home, busy: othersMoving, hand: el.hand, actions: el.actions, log: el.log });
 
     loadSettings();
     el['setup-form'].addEventListener('submit', onStart);
@@ -1087,6 +1087,7 @@
       el['table-code-actions'].hidden = false;
     }
     render();
+    newMoment();       // so the next time the table is sent isn't taken for a turn
     flush();
   }
 
@@ -1748,6 +1749,7 @@
   function cardIdle() {
     if (!isHumanTurn()) {
       if (state.phase === 'pick') return 'for review while the others decide whether to pick';
+      if (state.phase === 'bury') return 'for review while the picker buries';
       if (state.phase === 'play') return 'not your turn yet';
     }
     return W.idle(state, mySeat);
@@ -2120,6 +2122,11 @@
      * which is how the player hears that the turn has come round. */
     if (to === document.activeElement) to.blur();
     to.focus();
+  }
+
+  function othersMoving() {
+    return !!state && SH.Table.isLocal() && settings.pace === 0 && state.phase !== 'idle' &&
+      state.phase !== 'handOver' && !isHumanTurn();
   }
 
   /* Where somebody whose control has gone belongs: what there is to do, or the

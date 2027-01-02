@@ -168,7 +168,7 @@
     });
     SH.Table.onRejected(onRejected);
 
-    SH.Focus.keep({ home: home, actions: el.actions });
+    SH.Focus.keep({ home: home, busy: othersMoving, hand: el.hand, actions: el.actions, log: el.log });
 
     loadSettings();
     el['setup-form'].addEventListener('submit', onStart);
@@ -181,6 +181,7 @@
     $('rules-to-a11y').addEventListener('click', openA11y);
     $('a11y-to-rules').addEventListener('click', function () {
       closeDialog(el['a11y-dialog']);
+      dialogReturn = null;       // the close is heard later, and would go back
       goToSection('rules-h');
     });
     // Escape closes a native dialog without going through our button.
@@ -1015,6 +1016,7 @@
       el['table-code-actions'].hidden = false;
     }
     render();
+    newMoment();       // so the next time the table is sent isn't taken for a turn
     flush();
   }
 
@@ -1681,6 +1683,7 @@
   function cardIdle() {
     if (!isHumanTurn()) {
       if (state.phase === 'bid1' || state.phase === 'bid2') return 'for review during the bidding';
+      if (state.phase === 'discard') return 'for review while the dealer puts a card back';
       if (state.phase === 'play' && !amSittingOut()) return 'not your turn yet';
     }
     return idleReason();
@@ -2196,6 +2199,11 @@
      * which is how the player hears that the turn has come round. */
     if (to === document.activeElement) to.blur();
     to.focus();
+  }
+
+  function othersMoving() {
+    return !!state && SH.Table.isLocal() && settings.pace === 0 && state.phase !== 'idle' &&
+      state.phase !== 'handOver' && !isHumanTurn();
   }
 
   /* Where somebody whose control has gone belongs: what there is to do, or the
