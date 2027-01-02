@@ -256,7 +256,7 @@
     state.pickedUp = C.ids(state.blind);
     pl.hand = state.blind.concat(C.sortHand(pl.hand));
     state.pickLog.push({ player: p, action: 'pick' });
-    ev(state, 'pick', nameOf(state, p) + vb(state, p, ' picks', ' pick') + ' up the blind (' + d.blind + ' cards).');
+    ev(state, 'pick', nameOf(state, p) + vb(state, p, ' picks', ' pick') + ' up the blind (' + d.blind + ' cards).', { player: p });
     evTo(state, p, 'you', 'From the blind: ' + state.blind.map(C.name).join(', ') + '.');
     state.blind = [];
     state.phase = 'bury';
@@ -268,7 +268,7 @@
     if (state.phase !== 'pick' || state.turn !== p) return false;
     var n = state.config.numPlayers;
     state.pickLog.push({ player: p, action: 'pass' });
-    ev(state, 'pass', nameOf(state, p) + vb(state, p, ' passes.', ' pass.'));
+    ev(state, 'pass', nameOf(state, p) + vb(state, p, ' passes.', ' pass.'), { player: p });
     state.passCount++;
     if (state.passCount >= n) {
       if (state.config.allPass === 'leaster') {
@@ -349,7 +349,7 @@
     state.buried = chosen;
     pl.hand = C.sortHand(pl.hand);   // back to normal order now the choice is made
     state.pickedUp = [];
-    ev(state, 'bury', nameOf(state, state.picker) + vb(state, state.picker, ' buries ', ' bury ') + d.blind + ' cards.');
+    ev(state, 'bury', nameOf(state, state.picker) + vb(state, state.picker, ' buries ', ' bury ') + d.blind + ' cards.', { player: state.picker });
     var pts = C.sumPoints(chosen);
     evTo(state, p, 'you', 'You buried ' + pts + (pts === 1 ? ' point.' : ' points.'));
 

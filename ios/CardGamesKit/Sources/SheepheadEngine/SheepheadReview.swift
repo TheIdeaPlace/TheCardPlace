@@ -140,8 +140,9 @@ public enum SheepheadReview {
             return msg + " " + (partner == seat ? "You are" : name(state, partner) + " is") + " the partner."
         }
         // Still hidden. Only tell the player what their own cards entitle them to know.
+        // `alone` is not settled until the bury, but the picker has seen the card by then.
         if picker == seat {
-            return msg + (state.alone
+            return msg + (state.alone || holdsPartnerCard(state, seat: seat)
                 ? " You have the Jack of Diamonds yourself, so you are playing alone. Nobody else knows that yet."
                 : " Somebody else holds the Jack of Diamonds and is your secret partner.")
         }

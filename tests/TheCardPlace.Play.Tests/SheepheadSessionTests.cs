@@ -307,27 +307,34 @@ public class SheepheadSessionTests
         {
             var st = s.State;
             if (st.Phase != SheepheadPhase.Play || st.IsLeaster || st.Picker is not { } picker) return;
+            // Who the partner is, as the rules know it. The screen's own state must not.
+            using var truth = System.Text.Json.JsonDocument.Parse(s.Rules.Table.Save());
+            var partner = truth.RootElement.GetProperty("partner").GetInt32();
+            var alone = truth.RootElement.GetProperty("alone").GetBoolean();
             var text = string.Join("\n", s.Seats.Select(x => x.AccessibleName)) + "\n" + s.TableNote + "\n" + s.Status;
             if (!st.PartnerRevealed)
             {
-                if (st.Partner is { } partner && partner != s.Me)
+                if (partner >= 0 && partner != s.Me)
                 {
                     hidden++;
+                    Assert.Null(st.Partner);
                     Assert.DoesNotContain("partner", s.Seats[partner].Detail, StringComparison.Ordinal);
                     Assert.DoesNotContain("Partner: " + st.Players[partner].Name, text, StringComparison.Ordinal);
                     Assert.DoesNotContain(st.Players[partner].Name + " is the partner", s.Reviews.First(r => r.Key == 'p').Text(), StringComparison.Ordinal);
                     Assert.DoesNotContain("partner", s.Scores.Rows[partner][1], StringComparison.Ordinal);
                 }
-                if (st.Alone && picker != s.Me)
+                if (alone && picker != s.Me)
                 {
+                    Assert.False(st.Alone);
                     Assert.DoesNotContain("alone", text, StringComparison.Ordinal);
                     Assert.DoesNotContain("alone", s.Scores.Rows[picker][1], StringComparison.Ordinal);
                 }
                 Assert.Contains("Partner card: Jack of Diamonds", s.TableNote, StringComparison.Ordinal);
             }
-            else if (st.Partner is { } partner)
+            else if (partner >= 0)
             {
                 shown++;
+                Assert.Equal(partner, st.Partner);
                 Assert.Contains("partner", s.Seats[partner].Detail, StringComparison.Ordinal);
                 Assert.Contains("Partner: " + (partner == s.Me ? "you" : st.Players[partner].Name), s.TableNote, StringComparison.Ordinal);
             }

@@ -147,12 +147,10 @@ public static class SheepheadReview
             return msg + " " + (partner == seat ? "You are" : Name(state, partner) + " is") + " the partner.";
         }
         // Still hidden. Only tell the player what their own cards entitle them to know.
-        // Known bug, kept to match Swift and the browser: during the bury the sides are not yet
-        // assigned (Alone is still false), so a picker who holds the jack of diamonds is told
-        // "Somebody else holds" it. Fix it in all three together.
+        // Alone is not settled until the bury, but the picker has seen the card by then.
         if (picker == seat)
         {
-            return msg + (state.Alone
+            return msg + (state.Alone || HoldsPartnerCard(state, seat)
                 ? " You have the Jack of Diamonds yourself, so you are playing alone. Nobody else knows that yet."
                 : " Somebody else holds the Jack of Diamonds and is your secret partner.");
         }

@@ -20,7 +20,7 @@ internal sealed class SameDeal(RandomSource rng, IEnumerable<Card> pack, string 
         if (_numbers.Count == 0)
         {
             var want = _pack.Shuffled(rng);
-            var theirs = (from s in suits from r in ranks select $"{r}{s}").ToList();
+            var theirs = (from s in suits from r in ranks let id = $"{r}{s}" where _pack.Any(c => c.Id == id) select id).ToList();
             for (var i = theirs.Count - 1; i > 0; i--)
             {
                 var j = theirs.IndexOf(want[i].Id);
