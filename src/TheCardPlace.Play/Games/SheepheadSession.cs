@@ -1,16 +1,17 @@
 using System.Globalization;
 using TheCardPlace.Core;
+using TheCardPlace.Play.Shared;
 using TheCardPlace.Sheephead;
 
 namespace TheCardPlace.Play.Games;
 
 /// <summary>
-/// Sheephead from the player's chair. A port of the iOS SheepheadSession.
+/// Sheephead from the player's chair. The rules, the computer players and the review sentences are
+/// the shared ones in web/sheephead-multiplayer/js; this is the screen's side of them.
 ///
-/// Hidden information stays hidden: the hand descriptions, the roles at the table and every
-/// review sentence come from <see cref="SheepheadReview"/>, which only says what the player's
-/// seat is entitled to know. Nothing here reads who the partner is, or whether the picker is
-/// alone, except through it or once the sides are public.
+/// Hidden information stays hidden: the state holds only what the player's seat is entitled to
+/// know, so who the partner is, and whether the picker is alone, aren't in it until they are public
+/// or the player's own hand gives them away.
 /// </summary>
 public sealed class SheepheadSession : GameSession<SheepheadState, SheepheadAction>
 {
@@ -19,7 +20,13 @@ public sealed class SheepheadSession : GameSession<SheepheadState, SheepheadActi
 
 
     public SheepheadSession(AppSettings settings, Announcer announcer, RandomSource? rng = null)
-        : base(GameKind.Sheephead, settings, announcer, new SheepheadEngine(), rng) { }
+        : this(settings, announcer, new SharedSheepheadEngine(viewer: 0), rng) { }
+
+    /// <summary>For tests that break the rules on purpose.</summary>
+    internal SheepheadSession(AppSettings settings, Announcer announcer, SharedSheepheadEngine engine, RandomSource? rng = null)
+        : base(GameKind.Sheephead, settings, announcer, engine, rng) { }
+
+    internal SharedSheepheadEngine Rules => (SharedSheepheadEngine)Engine;
 
     /// <summary>The table size the settings ask for, three to six.</summary>
     private int SeatsFromSettings => Math.Clamp(Settings.For(GameKind.Sheephead).RuleInt(SheepheadRules.Players), 3, 6);
@@ -28,7 +35,7 @@ public sealed class SheepheadSession : GameSession<SheepheadState, SheepheadActi
     {
         var gs = Settings.For(GameKind.Sheephead);
         var players = SeatsFromSettings;
-        return SheepheadGame.CreateGame(new SheepheadConfig
+        return Rules.CreateTable(new SheepheadConfig
         {
             Names = Settings.Names(players),
             Players = players,
@@ -62,14 +69,7 @@ public sealed class SheepheadSession : GameSession<SheepheadState, SheepheadActi
     private static string Num(int n) => n.ToString(CultureInfo.InvariantCulture);
     private static string Cap(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
 
-    /// <summary>A rule's sentence as a clause to follow a colon: "you must follow trump".</summary>
-    private static string Clause(string reason)
-    {
-        var t = reason.Trim().TrimEnd('.');
-        return t.Length > 1 && char.IsLower(t[1]) ? char.ToLowerInvariant(t[0]) + t[1..] : t;
-    }
-
-    protected override string StatusText => SheepheadReview.Status(State, Me);
+    protected override string StatusText => Rules.Say("status");
 
     /// <summary>The deal plus the blind, which the picker holds until the bury.</summary>
     public override int HandCapacity => State.Spec.Hand + State.Spec.Blind;
@@ -92,12 +92,10 @@ public sealed class SheepheadSession : GameSession<SheepheadState, SheepheadActi
                     return hand.Select(c => new HandCard(c, SheepheadReview.Describe(c, State, Me),
                         Chosen: _selected.Contains(c), Badge: Badge(c))).ToList();
                 case SheepheadPhase.Play when IsMyTurn:
-                    var legal = SheepheadGame.LegalPlays(State, Me);
                     return hand.Select(c =>
                     {
-                        var ok = legal.Contains(c);
-                        return new HandCard(c, SheepheadReview.Describe(c, State, Me), ok,
-                            ok ? null : SheepheadGame.WhyNot(State, Me, c) is { } why ? Clause(why) : null, false, Badge(c));
+                        var why = Rules.WhyNot(c);
+                        return new HandCard(c, SheepheadReview.Describe(c, State, Me), why is null, why, false, Badge(c));
                     }).ToList();
                 default:
                     // Picking, waiting, somebody else burying: every card is readable and nothing
@@ -145,7 +143,7 @@ public sealed class SheepheadSession : GameSession<SheepheadState, SheepheadActi
             ? LastTrickLines(lt.Plays.Select(t => (t.Player, t.Card)).ToList(), lt.Winner,
                 lt.Points > 0 ? $" with {Prose.Count(lt.Points, "point")}" : ", no points", SheepheadCards.Describe)
             : [],
-        .. State.Phase == SheepheadPhase.HandOver ? [SheepheadReview.BlindReveal(State)] : (string[])[],
+        .. State.Phase == SheepheadPhase.HandOver && Rules.Say("reveal") is { Length: > 0 } reveal ? [reveal] : (string[])[],
     ];
 
     /// <summary>The picker, the partner card or the partner once known, the leaster, the doublers the player knows of.</summary>
@@ -170,7 +168,7 @@ public sealed class SheepheadSession : GameSession<SheepheadState, SheepheadActi
                     else parts.Add($"Picker: {who}. Partner card: {SheepheadCards.PartnerCard.Name}");
                     break;
                 case SheepheadPhase.HandOver:
-                    return SheepheadReview.ResultHeadline(State, Me);
+                    return Rules.Say("result");
                 default:
                     return "";
             }
@@ -234,29 +232,16 @@ public sealed class SheepheadSession : GameSession<SheepheadState, SheepheadActi
 
     protected override IReadOnlyList<ReviewItem> ReviewItems =>
     [
-        new("Hand", 'h', () => SheepheadReview.Hand(State, Me)),
-        new("Trick", 't', () => SheepheadReview.Trick(State, Me)),
-        new("Last trick", 'l', () => SheepheadReview.LastTrick(State, Me)),
-        new("Scores", 's', () => SheepheadReview.Scores(State, Me)),
-        new("Picker and partner", 'p', () => SheepheadReview.Picker(State, Me)),
-        new("Cards played", 'c', () => SheepheadReview.CardsPlayed(State, Me)),
-        new("Play order", 'o', () => SheepheadReview.PlayOrder(State, Me)),
-        new("Who is here", 'w', () => Who),
+        new("Hand", 'h', () => Rules.Say("hand")),
+        new("Trick", 't', () => Rules.Say("trick")),
+        new("Last trick", 'l', () => Rules.Say("lastTrick")),
+        new("Scores", 's', () => Rules.Say("scores")),
+        new("Picker and partner", 'p', () => Rules.Say("picker")),
+        new("Cards played", 'c', () => Rules.Say("cardsPlayed")),
+        new("Play order", 'o', () => Rules.Say("playOrder")),
+        new("Who is here", 'w', () => Rules.Say("who")),
         new("Status", null, () => Status),
     ];
-
-    private string Who
-    {
-        get
-        {
-            var list = State.Players.Select(p => p.Name + (p.Index == Me ? " (you)" : "") + (p.Index == State.Dealer ? ", dealer" : ""));
-            var d = State.Spec;
-            var msg = $"{Cap(Prose.Number(State.Seats))} players: {Prose.List(list)}.";
-            msg += $" {Prose.Count(d.Hand, "card")} each and {Prose.Count(d.Blind, "card")} in the blind.";
-            msg += d.Partner ? " The Jack of Diamonds names the picker's partner." : " The picker always plays alone.";
-            return msg;
-        }
-    }
 
     /// <summary>Who the table is waiting on, for a refusal.</summary>
     private string WaitingFor => $"Not your turn. Waiting for {Name(Engine.SeatToAct(State) ?? State.Turn)}.";
@@ -298,9 +283,9 @@ public sealed class SheepheadSession : GameSession<SheepheadState, SheepheadActi
                     Announcer.Error(WaitingFor);
                     return;
                 }
-                if (SheepheadGame.WhyNot(State, Me, item.Card) is { } why)
+                if (Rules.WhyNot(item.Card) is { } why)
                 {
-                    Announcer.Error($"{item.Card.Name} cannot be played: {Clause(why)}.");
+                    Announcer.Error($"{item.Card.Name} cannot be played: {why}.");
                     return;
                 }
                 Act(new SheepheadAction.Play(item.Card));
@@ -364,9 +349,9 @@ public sealed class SheepheadSession : GameSession<SheepheadState, SheepheadActi
 
     private void NextHand()
     {
-        if (!SheepheadGame.CanDeal(State)) return;
+        if (!Rules.CanDeal) return;
         // The computer's skill takes effect from the next hand.
-        State.Config.Difficulty = Settings.For(GameKind.Sheephead).Difficulty;
+        Rules.SetDifficulty(Settings.For(GameKind.Sheephead).Difficulty);
         Act(new SheepheadAction.NextHand());
     }
 

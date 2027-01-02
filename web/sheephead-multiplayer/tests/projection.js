@@ -99,7 +99,7 @@ const RULINGS = {
   pickLog: 'public: who picked or passed, not what they hold',
   pickedUp: 'picker only',
   trickLog: 'public',
-  doublers: 'handOver only — entries name their holder',
+  doublers: 'your own, and everybody\'s at handOver — entries name their holder',
   redealDoubler: 'public (this hand is doubled)',
   nextHandDoubler: 'public',
   revealInfo: 'public; created at the moment of reveal',
@@ -407,10 +407,10 @@ for (const n of [4, 5]) {
     if (!st.doublers.length) continue;
 
     const view = V.forSeat(st, viewer);
-    check(view.doublers.length === 0,
-      `${n}p: the doubler holders were shown to seat ${viewer} mid-hand`);
+    check(view.doublers.every(d => d.player === viewer),
+      `${n}p: somebody else's doubler was shown to seat ${viewer} mid-hand`);
     const text = JSON.stringify(view);
-    for (const d of st.doublers) {
+    for (const d of st.doublers.filter(d => d.player !== viewer)) {
       check(!new RegExp('"' + d.text + '"').test(text),
         `${n}p: a doubler's description leaked mid-hand`);
     }

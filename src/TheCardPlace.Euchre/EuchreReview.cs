@@ -260,7 +260,7 @@ public static class EuchreReview
         if (s.Upcard is not { } up) return "No hand has been dealt yet, so there is nothing to count.";
         if (s.Trump is not { } trump)
             return $"Trump has not been decided yet, so there is nothing to count. The upcard is the {up.Name}.";
-        var down = s.Played.Concat(s.Trick.Select(p => p.Card)).ToList();
+        var down = s.Played; // the trick on the table included
         var trumpGone = down.Count(c => EuchreCards.IsTrump(c, trump));
 
         List<string> parts = [$"Trump played: {trumpGone} of 7."];

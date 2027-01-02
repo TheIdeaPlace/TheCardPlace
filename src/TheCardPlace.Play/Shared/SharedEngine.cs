@@ -32,6 +32,7 @@ public abstract class SharedEngine<TState, TAction> : IGameEngine<TState, TActio
     private TState _state = null!;
     private int _heard;
     private LegalMoves? _legal;
+    private string? _fault;
 
     /// <param name="game">The game's folder under web/.</param>
     /// <param name="viewer">The seat the state is drawn for.</param>
@@ -45,8 +46,30 @@ public abstract class SharedEngine<TState, TAction> : IGameEngine<TState, TActio
 
     protected int Viewer { get; }
 
+    /// <inheritdoc/>
+    public event Action<string>? Faulted;
+
+    /// <summary>
+    /// A question for the rules. They should always have an answer, so an exception means the table
+    /// can't be trusted: it is reported once, and nothing more is asked of this table.
+    /// </summary>
+    protected T Ask<T>(Func<T> question, T otherwise)
+    {
+        if (_fault is not null) return otherwise;
+        try { return question(); }
+        catch (Exception ex)
+        {
+            _fault = ex.Message;
+            Faulted?.Invoke(_fault);
+            return otherwise;
+        }
+    }
+
     /// <summary>The table's rules, for tests that break them on purpose.</summary>
     internal SharedRules Table => _rules;
+
+    /// <summary>Drops what was kept about this position, for the same tests.</summary>
+    internal void Forget() => _legal = null;
 
     /// <param name="state">An empty state, which this engine keeps filled in from now on.</param>
     /// <param name="config">The settings, named as the game's JavaScript names them.</param>
@@ -58,8 +81,15 @@ public abstract class SharedEngine<TState, TAction> : IGameEngine<TState, TActio
             : JsonSerializer.Serialize(occupants.Select(o => o == Occupant.Human ? "human" : "bot")));
         _rules = rules;
         _heard = -1;
+        _fault = null;
         _state = state;
-        Refresh();
+        try { Refresh(); }
+        catch (Exception ex)
+        {
+            // Whoever asked for the table still has the one before it, and the screen still asks about that.
+            _fault = ex.Message;
+            throw;
+        }
         return state;
     }
 
@@ -97,13 +127,15 @@ public abstract class SharedEngine<TState, TAction> : IGameEngine<TState, TActio
 
     public int? SeatToAct(TState state)
     {
+        if (_fault is not null) return null;
         Check(state);
-        return _rules.SeatToAct is >= 0 and var seat ? seat : null;
+        return Ask<int?>(() => _rules.SeatToAct is >= 0 and var seat ? seat : null, null);
     }
 
     public ActionResult Apply(TState state, int seat, TAction action, RandomSource rng)
     {
         Check(state);
+        if (_fault is not null) return ActionResult.Faulted(_fault);
         _rng = rng;
         var answer = Parse<Answer>(_rules.Apply(seat, JsonSerializer.Serialize(Write(action), Web)));
         if (answer.Fatal) return ActionResult.Faulted(answer.Reason ?? "the game cannot continue");
@@ -121,17 +153,24 @@ public abstract class SharedEngine<TState, TAction> : IGameEngine<TState, TActio
 
     // ---- what the screen asks ----
 
-    /// <summary>What the viewer may do now. Asked once for each position.</summary>
+    /// <summary>What the viewer may do now. Asked once for each position, and always through <see cref="Ask"/>.</summary>
     protected LegalMoves Legal => _legal ??= Parse<LegalMoves>(_rules.Legal(Viewer));
 
     /// <summary>Why the viewer can't play a card they hold, in the rule's words; null when they can.</summary>
     public string? WhyNot(Card card) =>
-        Legal.Cards.Contains(card.Id) ? null : Legal.Refusals.GetValueOrDefault(card.Id, "not your turn");
+        Ask(() => Legal.Cards.Contains(card.Id) ? null : Legal.Refusals.GetValueOrDefault(card.Id, "not your turn"), null);
 
-    public bool CanDeal => _rules.CanDeal;
+    public bool CanDeal => Ask(() => _rules.CanDeal, false);
 
-    /// <summary>A review sentence or the status line for the viewer, by its name in words.js.</summary>
-    public string Say(string which) => _rules.Say(which, Viewer);
+    /// <summary>Changes some of the settings. The game decides when each takes effect.</summary>
+    protected void Configure(object changes) => Ask(() =>
+    {
+        _rules.Configure(JsonSerializer.Serialize(changes, Web));
+        return true;
+    }, false);
+
+    /// <summary>A review sentence or the status line for the viewer, by its name in words.js. Empty after a fault.</summary>
+    public string Say(string which) => Ask(() => _rules.Say(which, Viewer), "");
 
     // ---- filling in the state ----
 
@@ -146,7 +185,7 @@ public abstract class SharedEngine<TState, TAction> : IGameEngine<TState, TActio
         Fill(_state, Viewer);
         var heard = Parse<Heard>(_rules.Events(Viewer, _heard));
         // All of them are read before any is kept, so one that can't be read loses none.
-        var events = heard.Events.Select(e => (Kind: KindOf(e.Kind), e.Text, e.Seat,
+        var events = heard.Events.Select(e => (Kind: KindOf(e.Kind), e.Text, Seat: e.Seat ?? e.Player,
             Cards: e.Card is { } c ? new[] { CardOf(c) } : null)).ToList();
         _heard = heard.Next;
         // A "you" line was written for this seat alone.
@@ -169,12 +208,14 @@ public abstract class SharedEngine<TState, TAction> : IGameEngine<TState, TActio
     /// <summary>The JavaScript says -1 for nobody.</summary>
     protected static int? Seat(int n) => n < 0 ? null : n;
 
-    protected sealed record WireAction(string Type, string? Card = null, List<string>? Cards = null, int? Bid = null);
+    protected sealed record WireAction(string Type, string? Card = null, List<string>? Cards = null, int? Bid = null,
+        string? Suit = null, bool? Alone = null);
     protected sealed record WireCard(string? Id);
     protected sealed record WirePlay(int Seat, WireCard Card);
 
     protected sealed record LegalMoves(HashSet<string> Cards, Dictionary<string, string> Refusals, JsonElement Bids);
     private sealed record Answer(bool Ok, string? Reason, bool Fatal);
-    private sealed record WireEvent(string Kind, string Text, int? Seat, string? Card);
+    /// Some games call the seat "seat" and some "player".
+    private sealed record WireEvent(string Kind, string Text, int? Seat, int? Player, string? Card);
     private sealed record Heard(List<WireEvent> Events, int Next);
 }

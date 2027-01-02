@@ -127,6 +127,12 @@ public struct SheepheadDoubler: Hashable, Sendable {
     public let player: Int?
     /// "both black queens", "the redeal".
     public let text: String
+
+    public init(kind: Kind, player: Int?, text: String) {
+        self.kind = kind
+        self.player = player
+        self.text = text
+    }
 }
 
 /// When and how the sides became public.
@@ -134,12 +140,23 @@ public struct SheepheadReveal: Hashable, Sendable {
     public let trick: Int
     public let player: Int
     public let alone: Bool
+
+    public init(trick: Int, player: Int, alone: Bool) {
+        self.trick = trick
+        self.player = player
+        self.alone = alone
+    }
 }
 
 /// The deal as it was made, so a finished hand can be shown in full.
 public struct SheepheadDeal: Hashable, Sendable {
     public let hands: [[Card]]
     public let blind: [Card]
+
+    public init(hands: [[Card]], blind: [Card]) {
+        self.hands = hands
+        self.blind = blind
+    }
 }
 
 public struct SheepheadResult: Hashable, Sendable {
@@ -160,6 +177,21 @@ public struct SheepheadResult: Hashable, Sendable {
     public let winners: [Int]
     /// The full accounting, as read out.
     public let summary: String
+
+    public init(leaster: Bool, pickerPoints: Int, opponentPoints: Int, buriedPoints: Int, pickerWins: Bool, multiplier: Int,
+                factor: Int, label: String, deltas: [Int], winners: [Int], summary: String) {
+        self.leaster = leaster
+        self.pickerPoints = pickerPoints
+        self.opponentPoints = opponentPoints
+        self.buriedPoints = buriedPoints
+        self.pickerWins = pickerWins
+        self.multiplier = multiplier
+        self.factor = factor
+        self.label = label
+        self.deltas = deltas
+        self.winners = winners
+        self.summary = summary
+    }
 }
 
 /// One audited record per completed hand.
@@ -184,6 +216,31 @@ public struct SheepheadHandRecord: Hashable, Sendable {
     public let scoresAfter: [Int]
     /// Empty when the hand adds up.
     public let problems: [String]
+
+    public init(handNumber: Int, dealer: Int, names: [String], dealt: SheepheadDeal, pickLog: [SheepheadPickEntry],
+                picker: Int?, partner: Int?, alone: Bool, isLeaster: Bool, buried: [Card], buriedPoints: Int,
+                blindLeft: [Card], reveal: SheepheadReveal?, tricks: [SheepheadTrick], points: [Int], tricksWon: [Int],
+                result: SheepheadResult, scoresAfter: [Int], problems: [String]) {
+        self.handNumber = handNumber
+        self.dealer = dealer
+        self.names = names
+        self.dealt = dealt
+        self.pickLog = pickLog
+        self.picker = picker
+        self.partner = partner
+        self.alone = alone
+        self.isLeaster = isLeaster
+        self.buried = buried
+        self.buriedPoints = buriedPoints
+        self.blindLeft = blindLeft
+        self.reveal = reveal
+        self.tricks = tricks
+        self.points = points
+        self.tricksWon = tricksWon
+        self.result = result
+        self.scoresAfter = scoresAfter
+        self.problems = problems
+    }
 }
 
 public struct SheepheadState: Hashable, Sendable {

@@ -64,12 +64,15 @@
 
     /* Makes the table without dealing. occupants has 'human', 'bot' or 'away'
      * for each seat; left out, the engine's default (a person in seat 0)
-     * stands. Ask for events from -1 afterwards. A failure leaves the table
-     * that was there. */
+     * stands. config.match is what carries over from the game before, for a
+     * game that keeps a record of games won; it is not one of the settings. Ask
+     * for events from -1 afterwards. A failure leaves the table that was there. */
     create: function (configJson, occupantsJson) {
       var config = JSON.parse(configJson);
       var who = occupantsJson ? JSON.parse(occupantsJson) : null;
-      var made = G.createGame(config);
+      var match = config.match;
+      delete config.match;
+      var made = G.createGame(config, match);
       if (!made.players.length) throw new Error('this game needs to be told how many players there are');
       if (made.players.some(function (p) { return typeof p.name !== 'string' || !p.name; })) {
         throw new Error('every seat needs a name');

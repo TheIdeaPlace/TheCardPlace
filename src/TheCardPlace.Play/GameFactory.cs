@@ -22,7 +22,11 @@ public static class GameFactory
     /// </summary>
     public static Task WarmUp() => Task.Run(() =>
     {
-        foreach (var warm in new Action[] { Shared.SharedHeartsEngine.WarmUp, Shared.SharedSpadesEngine.WarmUp })
+        foreach (var warm in new Action[]
+        {
+            Shared.SharedHeartsEngine.WarmUp, Shared.SharedSpadesEngine.WarmUp, Shared.SharedEuchreEngine.WarmUp,
+            Shared.SharedCribbageEngine.WarmUp, Shared.SharedSheepheadEngine.WarmUp,
+        })
         {
             try { warm(); }
             catch (Exception ex) { System.Diagnostics.Trace.WriteLine("Warm-up failed: " + ex.Message); }

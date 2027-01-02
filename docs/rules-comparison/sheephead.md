@@ -17,6 +17,24 @@ File keys used below:
 
 **Origin:** the native versions come from the current game (`sheephead-multiplayer`), not the retired `sheephead/js`. The retired game says "your team" or "the other team" in the summary, appends the picker's private sentence to the public one, and has no seat argument on `doBury`. Swift and C# say "the defenders", use addressed private events and check the seat, as the current game does. C# was ported from Swift. The AI and card files of the two JS games are identical apart from that `doBury` argument and the global wrapper.
 
+## Settled since
+
+Sheephead on every platform now runs the JavaScript rules, so the rows about the engines no longer
+apply. What was decided for the ones a player could notice:
+
+- **D1, D2, D3 and D4:** fixed everywhere.
+- **D5 to D10, D19 and D35:** the Windows wording is used everywhere, and the lines about the blind
+  and the bury are in the log on every platform. Reasons are part of a sentence, and each platform
+  makes a whole one of them.
+- **D12:** the deal and the private lines have kinds of their own.
+- **D14 and D15:** a fault stops the table and says so. A hand that doesn't add up is written in the
+  log.
+- **D36:** the prompts are the Windows ones. The web page adds its own key names, and no longer says
+  "activate the Bury button".
+- **D23, D24, D37, D38, D39 and D41:** not changed.
+- **A player named "You":** the review sentences use the right verb, as the web's event lines did. The
+  apps said "You is the picker".
+
 ## Differences
 
 | # | Area | JavaScript | Swift | C# | Kind |

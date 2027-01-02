@@ -25,7 +25,8 @@ public sealed class SharedSpadesEngine(int viewer, Func<double>? random = null)
     }
 
     /// <summary>The bids the viewer may make now; 0 is nil. Empty when it isn't their turn to bid.</summary>
-    public IReadOnlyList<int> LegalBids => Legal.Bids.EnumerateArray().Select(b => b.GetInt32()).ToList();
+    public IReadOnlyList<int> LegalBids =>
+        Ask(() => Legal.Bids.EnumerateArray().Select(b => b.GetInt32()).ToList(), []);
 
     public override int Seats(SpadesState state) => state.Players.Count;
     public override Occupant OccupantOf(SpadesState state, int seat) => state.Players[seat].Occupant;

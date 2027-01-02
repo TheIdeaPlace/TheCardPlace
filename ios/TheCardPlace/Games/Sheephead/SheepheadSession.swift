@@ -1,21 +1,26 @@
 import SwiftUI
 import CardCore
+import SharedTables
 import SheepheadEngine
 
-/// One game of sheephead, from the person's chair. Owns the engine state,
-/// runs the computer players at the chosen pace, and turns every event into
-/// an announcement and a log line.
+/// One game of sheephead, from the person's chair, on the shared rules. Runs
+/// the computer players at the chosen pace, and turns every event into an
+/// announcement and a log line.
 ///
-/// Hidden information stays hidden: the hand labels, the roles in the players
-/// table and every review sentence come from `SheepheadReview`, which only
-/// ever says what seat 0 is entitled to know.
+/// Hidden information stays hidden: the state holds only what seat 0 is
+/// entitled to know, and so do the review sentences.
 @MainActor
 @Observable
 final class SheepheadSession: GameSession {
     static let me = 0
 
+    /// What this seat may see of the table, brought up to date after every move.
     private(set) var state: SheepheadState
-    private var rng = RandomSource()
+    private(set) var status = ""
+    /// The blind and what was buried, in words, once the hand is over.
+    private(set) var blindReveal = ""
+    /// The rules' own table. Nil once it has broken, until a new game.
+    private var table: SharedSheepheadTable?
     let announcer = Announcer()
     let gate = PaceGate()
     private let settings: AppSettings
@@ -23,8 +28,8 @@ final class SheepheadSession: GameSession {
     /// Newest first.
     private(set) var log: [LogEntry] = []
     private var lastEventId = 0
-    /// Log ids are ours, not the engine's: a new game restarts the engine's
-    /// numbering, and the log is kept across games.
+    /// The log's own numbering. Each table counts its events from one again,
+    /// and the log is kept from game to game.
     private var logSerial = 0
 
     /// Cards chosen to bury, in the order chosen.
@@ -43,19 +48,47 @@ final class SheepheadSession: GameSession {
     init(settings: AppSettings) {
         self.settings = settings
         state = SheepheadGame.createGame(Self.config(from: settings))
-        apply(.start)
+        openTable()
         runBots()
+    }
+
+    /// The shared rules' scripts, laid out in the app as they are in web/.
+    private static let scripts = Bundle.main.bundleURL.appendingPathComponent("rules")
+
+    /// A new table with the settings as they are now, and the first hand dealt.
+    private func openTable() {
+        lastEventId = 0
+        revealedHand = 0
+        do {
+            let config = SharedSheephead.Config(Self.config(from: settings))
+            let opened = try SharedSheepheadTable(config: config, scripts: Self.scripts, viewer: Self.me)
+            table = opened
+            try show(opened)
+            apply(.start)
+        } catch {
+            fault("\(error)")
+        }
+    }
+
+    private func show(_ table: SharedSheepheadTable) throws {
+        state = table.state
+        status = table.status
+        blindReveal = try table.say("reveal")
     }
 
     // MARK: - what the screen shows
 
-    var status: String { SheepheadReview.status(state, seat: Self.me) }
     var me: SheepheadPlayer { state.players[Self.me] }
-    var isMyTurn: Bool { SheepheadGame.seatToAct(state) == Self.me }
+    var isMyTurn: Bool { table?.seatToAct == Self.me }
     var isPicker: Bool { state.picker == Self.me }
     var pace: Pace { settings.pace(for: .sheephead) }
     /// How many cards the picker takes and buries: two at every table size.
     var buryCount: Int { state.spec.blind }
+
+    private var legalPlays: [Card] {
+        guard let table, state.phase == .play, isMyTurn else { return [] }
+        return me.hand.filter { table.whyNot($0) == nil }
+    }
 
     /// "trump" or "N pts": short enough to print on the face of the card.
     private func badge(_ card: Card) -> String {
@@ -67,7 +100,7 @@ final class SheepheadSession: GameSession {
         switch state.phase {
         case .bury where isPicker:
             return hand.map { c in
-                // The engine's label already says "from the blind"; the card's
+                // The label already says "from the blind"; the card's
                 // mark says it too, and the button reads both. Take it out of
                 // the description so it is spoken once, and shown on the face.
                 let fromBlind = state.pickedUp.contains(c)
@@ -78,13 +111,12 @@ final class SheepheadSession: GameSession {
                                     marked: fromBlind ? "from the blind" : nil)
             }
         case .play where isMyTurn:
-            let legal = SheepheadGame.legalPlays(state, seat: Self.me)
             return hand.map { c in
-                let ok = legal.contains(c)
+                let why = table?.whyNot(c)
                 return HandCardItem(card: c, description: SheepheadReview.describe(c, in: state, seat: Self.me),
                                     badge: badge(c),
-                                    playable: ok,
-                                    reason: ok ? nil : SheepheadGame.whyNot(state, seat: Self.me, card: c))
+                                    playable: why == nil,
+                                    reason: why)
             }
         default:
             // Picking, waiting, somebody else burying: every card is readable and
@@ -172,23 +204,12 @@ final class SheepheadSession: GameSession {
         return state.buried
     }
 
-    var blindReveal: String { SheepheadReview.blindReveal(state) }
-    var resultHeadline: String { SheepheadReview.resultHeadline(state, seat: Self.me) }
-
-    var who: String {
-        let list = state.players.map { p in
-            p.name + (p.index == Self.me ? " (you)" : "") + (p.index == state.dealer ? ", dealer" : "")
-        }
-        let d = state.spec
-        var msg = "\(Prose.number(state.seats).capitalized) players: " + Prose.list(list) + "."
-        msg += " \(Prose.count(d.hand, "card")) each and \(Prose.count(d.blind, "card")) in the blind."
-        msg += d.partner ? " The Jack of Diamonds names the picker's partner." : " The picker always plays alone."
-        return msg
-    }
-
     /// The button in the lower left corner, phase by phase. While picking it
     /// is Pass, the decision made most often; Pick up the blind sits beside it.
     var primary: GameControl {
+        guard table != nil else {
+            return GameControl("Start a new game", key: "n") { [unowned self] in newGame() }
+        }
         switch state.phase {
         case .idle:
             return idle("Dealing")
@@ -208,35 +229,51 @@ final class SheepheadSession: GameSession {
     }
 
     var secondary: [GameControl] {
-        guard state.phase == .pick, isMyTurn else { return [] }
+        guard table != nil, state.phase == .pick, isMyTurn else { return [] }
         return [GameControl("Pick up the blind") { [unowned self] in pick() }]
     }
 
     var reviews: [ReviewItem] {
         [
-            ReviewItem("Hand", key: "h") { [unowned self] in SheepheadReview.hand(state, seat: Self.me) },
-            ReviewItem("Trick", key: "t") { [unowned self] in SheepheadReview.trick(state, seat: Self.me) },
-            ReviewItem("Last trick", key: "l") { [unowned self] in SheepheadReview.lastTrick(state, seat: Self.me) },
-            ReviewItem("Scores", key: "s") { [unowned self] in SheepheadReview.scores(state, seat: Self.me) },
-            ReviewItem("Picker and partner", key: "p") { [unowned self] in SheepheadReview.picker(state, seat: Self.me) },
-            ReviewItem("Cards played", key: "c") { [unowned self] in SheepheadReview.cardsPlayed(state, seat: Self.me) },
-            ReviewItem("Play order", key: "o") { [unowned self] in SheepheadReview.playOrder(state, seat: Self.me) },
-            ReviewItem("Who is here", key: "w") { [unowned self] in who },
+            ReviewItem("Hand", key: "h") { [unowned self] in review("hand") },
+            ReviewItem("Trick", key: "t") { [unowned self] in review("trick") },
+            ReviewItem("Last trick", key: "l") { [unowned self] in review("lastTrick") },
+            ReviewItem("Scores", key: "s") { [unowned self] in review("scores") },
+            ReviewItem("Picker and partner", key: "p") { [unowned self] in review("picker") },
+            ReviewItem("Cards played", key: "c") { [unowned self] in review("cardsPlayed") },
+            ReviewItem("Play order", key: "o") { [unowned self] in review("playOrder") },
+            ReviewItem("Who is here", key: "w") { [unowned self] in review("who") },
             ReviewItem("Status") { [unowned self] in status }
         ]
+    }
+
+    /// A sentence from the shared rules, by its name in words.js.
+    private func review(_ which: String) -> String {
+        guard let table else { return Self.brokenText }
+        do {
+            return try table.say(which)
+        } catch {
+            // Whoever asked speaks what this answers with.
+            fault("\(error)", speak: false)
+            return Self.brokenText
+        }
     }
 
     func name(_ seat: Int) -> String { state.players[seat].name }
 
     /// Who the table is waiting on, for a refusal.
     private var waitingFor: String {
-        let seat = SheepheadGame.seatToAct(state) ?? state.turn
+        let seat = table?.seatToAct ?? state.turn
         return "Not your turn. Waiting for \(name(seat))."
     }
 
     // MARK: - what the person does
 
     func tap(_ item: HandCardItem) {
+        guard let table else {
+            announcer.error(Self.brokenText)
+            return
+        }
         switch state.phase {
         case .pick:
             announcer.error(isMyTurn ? "Pick or pass first." : waitingFor)
@@ -259,8 +296,8 @@ final class SheepheadSession: GameSession {
                 announcer.error(waitingFor)
                 return
             }
-            if let why = SheepheadGame.whyNot(state, seat: Self.me, card: item.card) {
-                announcer.error("\(item.card.name) cannot be played: \(why)")
+            if let why = table.whyNot(item.card) {
+                announcer.error("\(item.card.name) cannot be played: \(why).")
                 return
             }
             apply(.play(item.card))
@@ -314,9 +351,14 @@ final class SheepheadSession: GameSession {
     }
 
     func nextHand() {
-        guard SheepheadGame.canDeal(state) else { return }
+        guard let table, table.canDeal else { return }
         // The computer's skill takes effect from the next hand.
-        state.config.difficulty = settings.difficulty
+        do {
+            try table.configure(SharedSheephead.Changes(difficulty: settings.difficulty))
+        } catch {
+            fault("\(error)")
+            return
+        }
         apply(.nextHand)
         runBots()
     }
@@ -338,12 +380,7 @@ final class SheepheadSession: GameSession {
         botTask?.cancel()
         gate.cancel()
         selected = []
-        // The engine only takes newGame between hands; starting over mid-hand
-        // is the person's call, so rebuild the table the same way it did.
-        state = SheepheadGame.createGame(Self.config(from: settings))
-        lastEventId = 0
-        revealedHand = 0
-        apply(.start)
+        openTable()
         runBots()
     }
 
@@ -353,17 +390,48 @@ final class SheepheadSession: GameSession {
         announcer.clear()
     }
 
-    // MARK: - the engine
+    // MARK: - the rules
+
+    static let brokenText = "The game hit a fault and can't continue. Start a new game."
+
+    /// The table can't be trusted any more. Stop, say so, and offer a new game,
+    /// rather than wait for a move that will never come.
+    private func fault(_ cause: String, speak: Bool = true) {
+        botTask?.cancel()
+        gate.cancel()
+        table = nil
+        status = Self.brokenText
+        write("Fault: \(cause)")
+        // Nothing is said after it. The log has what was still waiting.
+        announcer.clear()
+        if speak { announcer.error(Self.brokenText) }
+    }
+
+    /// One move through the rules, for either seat.
+    private func move(_ action: SheepheadAction, seat: Int) -> ActionResult {
+        guard let table else { return .faulted(Self.brokenText) }
+        var r = table.apply(seat: seat, action)
+        if r.ok {
+            do { try show(table) } catch { r = .faulted("\(error)") }
+        }
+        if r.fault { fault(r.reason ?? "no cause given") }
+        return r
+    }
 
     @discardableResult
-    private func apply(_ action: SheepheadAction, seat: Int = SheepheadSession.me, speak: Bool = true) -> Bool {
-        let r = SheepheadGame.applyAction(&state, seat: seat, action: action, rng: &rng)
-        if !r.ok {
+    private func apply(_ action: SheepheadAction) -> Bool {
+        let r = move(action, seat: Self.me)
+        if r.ok {
+            drain(batch: false)
+        } else if !r.fault {
             announcer.error(r.reason?.asSentence ?? "That was refused.")
-            return false
         }
-        if speak { drain(batch: false) }
-        return true
+        return r.ok
+    }
+
+    private func write(_ text: String) {
+        logSerial += 1
+        log.insert(LogEntry(id: logSerial, text: text), at: 0)
     }
 
     /// New events into the log and, unless told to hold them, out loud.
@@ -372,11 +440,7 @@ final class SheepheadSession: GameSession {
         let fresh = state.log.events(for: Self.me, since: lastEventId)
         guard !fresh.isEmpty else { return [] }
         lastEventId = fresh.last!.id
-        let entries = fresh.map { e -> LogEntry in
-            logSerial += 1
-            return LogEntry(id: logSerial, text: e.text)
-        }
-        log.insert(contentsOf: entries.reversed(), at: 0)
+        for e in fresh { write(e.text) }
         let texts = fresh.map(\.text)
         if !batch { announcer.say(batch: texts) }
         return texts
@@ -397,7 +461,7 @@ final class SheepheadSession: GameSession {
         // it did.
         let batching = pace == .immediate || (!settings.speakEveryPlay && pace != .waitForMe)
         while !Task.isCancelled,
-              let seat = SheepheadGame.seatToAct(state),
+              let seat = table?.seatToAct,
               state.players[seat].occupant == .bot {
             // The pause is for plays. A computer deciding to pick, pass or bury
             // is a sentence or two and does not need the table to wait.
@@ -405,10 +469,20 @@ final class SheepheadSession: GameSession {
                 await gate.wait(pace)
                 if Task.isCancelled { return }
             }
-            guard let action = SheepheadAI.decide(state, seat: seat, rng: &rng) else { break }
-            let r = SheepheadGame.applyAction(&state, seat: seat, action: action, rng: &rng)
+            let action: SheepheadAction
+            do {
+                guard let chosen = try table?.decide(seat: seat) else {
+                    fault("the computer could not find a move")
+                    break
+                }
+                action = chosen
+            } catch {
+                fault("\(error)")
+                break
+            }
+            let r = move(action, seat: seat)
             if !r.ok {
-                announcer.error("The computer's move was refused: \(r.reason ?? "no reason given").")
+                if !r.fault { fault("the computer's move was refused: \(r.reason ?? "no reason given")") }
                 break
             }
             if batching {
@@ -417,6 +491,7 @@ final class SheepheadSession: GameSession {
                 drain(batch: false)
             }
         }
+        guard table != nil else { return }
         if !held.isEmpty { announcer.say(batch: held) }
         turnCameToMe()
     }
@@ -429,7 +504,7 @@ final class SheepheadSession: GameSession {
         case .play where isMyTurn:
             announcer.say(status)
             if settings.autofocus {
-                let legal = SheepheadGame.legalPlays(state, seat: Self.me)
+                let legal = legalPlays
                 let first = SheepheadCards.sortHand(me.hand).first { legal.contains($0) } ?? me.hand.first
                 focus(first?.id)
             }

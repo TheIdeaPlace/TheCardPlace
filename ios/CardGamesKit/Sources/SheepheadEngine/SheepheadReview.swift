@@ -12,6 +12,11 @@ public enum SheepheadReview {
 
     private static func name(_ state: SheepheadState, _ i: Int) -> String { state.players[i].name }
 
+    /// "Alice is" / "You are".
+    private static func be(_ state: SheepheadState, _ i: Int) -> String {
+        name(state, i) + SheepheadGame.vb(state, i, " is", " are")
+    }
+
     private static func inTrick(_ state: SheepheadState, _ p: Int) -> Bool {
         state.trick.contains { $0.player == p }
     }
@@ -86,7 +91,7 @@ public enum SheepheadReview {
         let led = C.effectiveSuit(first.card)
         let w = state.trick[SheepheadGame.trickWinnerIndex(state.trick)]
         let pts = C.sumPoints(state.trick.map(\.card))
-        return led.name + " led. " + name(state, w.player) + " is winning with " + w.card.name + ". "
+        return led.name + " led. " + be(state, w.player) + " winning with " + w.card.name + ". "
             + Prose.count(pts, "point") + " in the trick so far."
     }
 
@@ -125,23 +130,24 @@ public enum SheepheadReview {
 
     public static func picker(_ state: SheepheadState, seat: Int) -> String {
         if state.phase == .idle { return "The hand has not been dealt." }
-        if state.phase == .pick { return "Nobody has picked yet. " + name(state, state.turn) + " is deciding." }
+        if state.phase == .pick { return "Nobody has picked yet. " + be(state, state.turn) + " deciding." }
         if state.isLeaster {
             return "Leaster. There is no picker; everyone plays for themselves and the fewest points wins. You must take at least one trick to be eligible."
         }
         guard let picker = state.picker else { return "No picker yet." }
-        let msg = picker == seat ? "You are the picker." : name(state, picker) + " is the picker."
+        let msg = picker == seat ? "You are the picker." : be(state, picker) + " the picker."
         if !state.spec.partner { return msg + " With \(state.seats) players the picker always plays alone." }
 
         // Once the jack of diamonds has shown, everything is public.
         if state.partnerRevealed {
             if state.alone { return msg + " The picker is playing alone." }
             let partner = state.partner!
-            return msg + " " + (partner == seat ? "You are" : name(state, partner) + " is") + " the partner."
+            return msg + " " + (partner == seat ? "You are" : be(state, partner)) + " the partner."
         }
         // Still hidden. Only tell the player what their own cards entitle them to know.
+        // `alone` is not settled until the bury, but the picker has seen the card by then.
         if picker == seat {
-            return msg + (state.alone
+            return msg + (state.alone || holdsPartnerCard(state, seat: seat)
                 ? " You have the Jack of Diamonds yourself, so you are playing alone. Nobody else knows that yet."
                 : " Somebody else holds the Jack of Diamonds and is your secret partner.")
         }
@@ -275,7 +281,8 @@ public enum SheepheadReview {
         case .bury:
             return state.picker == seat
                 ? "You picked. Bury \(d.blind) cards."
-                : name(state, state.picker ?? 0) + " picked and is burying."
+                : name(state, state.picker ?? 0) + " picked and"
+                    + SheepheadGame.vb(state, state.picker ?? 0, " is", " are") + " burying."
         case .play:
             return "Trick \(trickNumber(state, seat: seat)) of \(d.hand) — "
                 + (state.turn == seat ? "your turn to play." : name(state, state.turn) + " to play.")
@@ -310,12 +317,12 @@ public enum SheepheadReview {
     public static func resultHeadline(_ state: SheepheadState, seat: Int) -> String {
         guard let r = state.result else { return "" }
         if r.leaster, let w = r.winners.first {
-            return name(state, w) + " wins the leaster with the fewest points."
+            return name(state, w) + SheepheadGame.vb(state, w, " wins", " win") + " the leaster with the fewest points."
         }
         guard let picker = state.picker else { return "" }
         // One player takes a singular verb, two take a plural, and "You" takes the
         // second person either way.
-        let youAreThem = picker == seat && name(state, seat).lowercased() == "you"
+        let youAreThem = name(state, picker).lowercased() == "you"
         if state.alone {
             return name(state, picker)
                 + (r.pickerWins ? (youAreThem ? " win" : " wins") : (youAreThem ? " lose" : " loses"))

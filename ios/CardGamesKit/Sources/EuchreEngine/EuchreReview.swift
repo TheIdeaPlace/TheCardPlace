@@ -242,7 +242,7 @@ public enum EuchreReview {
         guard let trump = s.trump else {
             return "Trump has not been decided yet, so there is nothing to count. The upcard is the \(up.name)."
         }
-        let down = s.played + s.trick.map(\.card)
+        let down = s.played // the trick on the table included
         let trumpGone = down.filter { EuchreCards.isTrump($0, trump: trump) }.count
 
         var parts = ["Trump played: \(trumpGone) of 7."]

@@ -1,11 +1,13 @@
 using System.Globalization;
 using TheCardPlace.Core;
 using TheCardPlace.Euchre;
+using TheCardPlace.Play.Shared;
 
 namespace TheCardPlace.Play.Games;
 
 /// <summary>
-/// One game of euchre from the player's chair. A port of the iOS EuchreSession.
+/// One game of euchre from the player's chair. The rules, the computer players and the review
+/// sentences are the shared ones in web/euchre/js; this is the screen's side of them.
 ///
 /// Two things are euchre's own. Trump is unknown for the whole of the bidding, so the hand is
 /// described plainly then and with its bowers once a suit is made, and in round one every card
@@ -25,29 +27,28 @@ public sealed class EuchreSession : GameSession<EuchreState, EuchreAction>
     /// What a new game keeps from the one before: the games won, the game number, and (after a
     /// finished game) the dealer, so the deal keeps rotating. Null for the very first table.
     /// </summary>
-    private (List<int> GamesWon, int GameNumber, int? Dealer)? _carry;
+    private EuchreMatch? _carry;
 
     public EuchreSession(AppSettings settings, Announcer announcer, RandomSource? rng = null)
-        : base(GameKind.Euchre, settings, announcer, new EuchreEngine(), rng) { }
+        : this(settings, announcer, new SharedEuchreEngine(viewer: 0), rng) { }
+
+    /// <summary>For tests that deal particular cards.</summary>
+    internal EuchreSession(AppSettings settings, Announcer announcer, SharedEuchreEngine engine, RandomSource? rng = null)
+        : base(GameKind.Euchre, settings, announcer, engine, rng) { }
+
+    internal SharedEuchreEngine Rules => (SharedEuchreEngine)Engine;
 
     protected override EuchreState CreateState()
     {
         var gs = Settings.For(GameKind.Euchre);
-        var state = EuchreGame.CreateGame(new EuchreConfig
+        return Rules.CreateTable(new EuchreConfig
         {
             Names = Settings.Names(EuchreGame.Seats),
             Difficulty = gs.Difficulty,
             PointsToWin = gs.RuleInt(EuchreRules.PointsToWin),
             StickTheDealer = gs.RuleBool(EuchreRules.StickTheDealer),
             AllowAlone = gs.RuleBool(EuchreRules.AllowAlone),
-        });
-        if (_carry is { } c)
-        {
-            state.GamesWon = [.. c.GamesWon];
-            state.GameNumber = c.GameNumber;
-            state.Dealer = c.Dealer;
-        }
-        return state;
+        }, _carry);
     }
 
     protected override EuchreAction StartAction => new EuchreAction.Start();
@@ -61,7 +62,7 @@ public sealed class EuchreSession : GameSession<EuchreState, EuchreAction>
         _goAlone = false;
         _revealedHand = 0;
         var over = State.Phase == EuchrePhase.GameOver;
-        _carry = ([.. State.GamesWon], over ? State.GameNumber + 1 : State.GameNumber, over ? State.Dealer : null);
+        _carry = new([.. State.GamesWon], over ? State.GameNumber + 1 : State.GameNumber, over ? State.Dealer : null);
     }
 
     private EuchrePlayer MePlayer => State.Players[Me];
@@ -83,7 +84,7 @@ public sealed class EuchreSession : GameSession<EuchreState, EuchreAction>
 
     private string MakerName => State.Maker is int m ? Name(m) : "the maker";
 
-    protected override string StatusText => EuchreReview.Status(State, Me);
+    protected override string StatusText => Rules.Say("status");
 
     /// <summary>Five, and six for the dealer while choosing what to put back.</summary>
     public override int HandCapacity => EuchreGame.HandSize + 1;
@@ -110,7 +111,7 @@ public sealed class EuchreSession : GameSession<EuchreState, EuchreAction>
                     _ => null,
                 };
                 var description = EuchreCards.Describe(c, trump) + (mark is null ? "" : ", " + mark);
-                var why = myPlay ? EuchreGame.WhyNot(State, Me, c) : null;
+                var why = myPlay ? Rules.WhyNot(c) : null;
                 return new HandCard(c, description, why is null, why, false, Badge(c, trump) ?? mark);
             }).ToList();
         }
@@ -168,7 +169,7 @@ public sealed class EuchreSession : GameSession<EuchreState, EuchreAction>
         .. State.LastTrick is { } lt
             ? LastTrickLines(lt.Plays.Select(t => (t.Player, t.Card)).ToList(), lt.Winner, "", c => EuchreCards.Describe(c, State.Trump))
             : [],
-        .. State.Phase is EuchrePhase.HandOver or EuchrePhase.GameOver && EuchreReview.DealReveal(State) is { } reveal ? [reveal] : (string[])[],
+        .. State.Phase is EuchrePhase.HandOver or EuchrePhase.GameOver && Rules.Say("reveal") is { Length: > 0 } reveal ? [reveal] : (string[])[],
     ];
 
     public override string TableNote => State.Phase switch
@@ -272,14 +273,14 @@ public sealed class EuchreSession : GameSession<EuchreState, EuchreAction>
 
     protected override IReadOnlyList<ReviewItem> ReviewItems =>
     [
-        new("Hand", 'h', () => EuchreReview.Hand(State, Me)),
-        new("Trick", 't', () => EuchreReview.Trick(State, Me)),
-        new("Last trick", 'l', () => EuchreReview.LastTrick(State, Me)),
-        new("Scores", 's', () => EuchreReview.Scores(State, Me)),
-        new("Trump and partner", 'p', () => EuchreReview.TrumpAndPartner(State, Me)),
-        new("Cards played", 'c', () => EuchreReview.CardsPlayed(State, Me)),
-        new("Play order", 'o', () => EuchreReview.PlayOrder(State, Me)),
-        new("Who is here", 'w', () => EuchreReview.WhoIsHere(State, Me)),
+        new("Hand", 'h', () => Rules.Say("hand")),
+        new("Trick", 't', () => Rules.Say("trick")),
+        new("Last trick", 'l', () => Rules.Say("lastTrick")),
+        new("Scores", 's', () => Rules.Say("scores")),
+        new("Trump and partner", 'p', () => Rules.Say("trump")),
+        new("Cards played", 'c', () => Rules.Say("cardsPlayed")),
+        new("Play order", 'o', () => Rules.Say("playOrder")),
+        new("Who is here", 'w', () => Rules.Say("who")),
         new("Status", null, () => Status),
     ];
 
@@ -313,7 +314,7 @@ public sealed class EuchreSession : GameSession<EuchreState, EuchreAction>
                     Announcer.Error($"Not your turn. Waiting for {Name(State.Turn)}.");
                     return;
                 }
-                if (EuchreGame.IllegalReason(State, Me, item.Card) is { } why)
+                if (Rules.WhyNot(item.Card) is { } why)
                 {
                     Announcer.Error($"{item.Card.Name} cannot be played: {why}.");
                     return;
@@ -369,10 +370,10 @@ public sealed class EuchreSession : GameSession<EuchreState, EuchreAction>
 
     private void NextHand()
     {
-        if (!EuchreGame.CanDeal(State)) return;
+        if (!Rules.CanDeal || State.IsGameOver) return;
         _goAlone = false;
         // The computer players' skill takes effect from the next hand.
-        State.Config.Difficulty = Settings.For(GameKind.Euchre).Difficulty;
+        Rules.SetDifficulty(Settings.For(GameKind.Euchre).Difficulty);
         Act(new EuchreAction.NextHand());
     }
 
@@ -398,7 +399,7 @@ public sealed class EuchreSession : GameSession<EuchreState, EuchreAction>
                 RequestFocus((Hand.FirstOrDefault(c => c.Playable) ?? Hand.FirstOrDefault())?.Id);
                 break;
             case EuchrePhase.HandOver or EuchrePhase.GameOver:
-                if (_revealedHand != State.HandNumber && EuchreReview.DealReveal(State) is { } reveal)
+                if (_revealedHand != State.HandNumber && Rules.Say("reveal") is { Length: > 0 } reveal)
                 {
                     _revealedHand = State.HandNumber;
                     AddLog(reveal);
@@ -410,5 +411,5 @@ public sealed class EuchreSession : GameSession<EuchreState, EuchreAction>
     }
 
     /// <summary>The engine's turn prompt, or the status when it has nothing to add.</summary>
-    private string Prompt => EuchreReview.TurnPrompt(State, Me) is { Length: > 0 } p ? p : Status;
+    private string Prompt => Rules.Say("prompt") is { Length: > 0 } p ? p : IsBroken ? "" : Status;
 }

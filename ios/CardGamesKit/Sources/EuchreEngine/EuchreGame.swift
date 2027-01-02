@@ -183,6 +183,28 @@ public struct EuchreHandRecord: Hashable, Sendable {
     public let scores: [Int]
     /// Empty when the accounting check passed.
     public var problems: [String]
+
+    public init(handNumber: Int, gameNumber: Int, dealer: Int, trump: Suit?, maker: Int?, alone: Bool, sittingOut: Int?,
+                upcard: Card?, turnedDown: Bool, discard: Card?, kitty: [Card], dealt: [[Card]], tricks: [EuchreTrick],
+                tricksWon: [Int], result: EuchreResult, scores: [Int], problems: [String]) {
+        self.handNumber = handNumber
+        self.gameNumber = gameNumber
+        self.dealer = dealer
+        self.trump = trump
+        self.maker = maker
+        self.alone = alone
+        self.sittingOut = sittingOut
+        self.upcard = upcard
+        self.turnedDown = turnedDown
+        self.discard = discard
+        self.kitty = kitty
+        self.dealt = dealt
+        self.tricks = tricks
+        self.tricksWon = tricksWon
+        self.result = result
+        self.scores = scores
+        self.problems = problems
+    }
 }
 
 // MARK: - State

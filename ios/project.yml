@@ -41,6 +41,27 @@ targets:
           copyFiles:
             destination: resources
             subpath: rules/spades/js
+      - path: ../web/euchre/js
+        name: euchre rules
+        includes: [cards.js, game.js, ai.js, view.js, words.js]
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: rules/euchre/js
+      - path: ../web/cribbage-multiplayer/js
+        name: cribbage rules
+        includes: [cards.js, game.js, ai.js, view.js, words.js]
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: rules/cribbage-multiplayer/js
+      - path: ../web/sheephead-multiplayer/js
+        name: sheephead rules
+        includes: [cards.js, game.js, ai.js, view.js, words.js]
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: rules/sheephead-multiplayer/js
       - path: ../web/shared/js
         name: shared rules
         includes: [host.js]

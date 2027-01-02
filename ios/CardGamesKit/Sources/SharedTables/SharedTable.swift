@@ -15,6 +15,8 @@ public protocol SharedGame {
     static var folder: String { get }
     /// Where the state keeps its event log.
     static var log: WritableKeyPath<State, EventLog> { get }
+    /// A sentence in `words.js` that is said once, as the table opens. Nil for none.
+    static var firstWords: String? { get }
     /// The table before anything has happened.
     static func opening(_ config: Config) -> State
     static func fill(_ state: inout State, from view: View, viewer: Int) throws
@@ -25,6 +27,7 @@ public protocol SharedGame {
 }
 
 public extension SharedGame {
+    static var firstWords: String? { nil }
     static func kind(_ name: String) throws -> GameEvent.Kind { try Wire.named(name) }
 }
 
@@ -56,6 +59,9 @@ public final class SharedTable<Game: SharedGame> {
         rules = try SharedRules(game: Game.folder, scripts: scripts, random: random)
         try rules.create(config: Wire.write(config))
         try refresh()
+        if let words = Game.firstWords {
+            state[keyPath: Game.log].add(.info, try say(words), seat: viewer, audience: viewer)
+        }
     }
 
     public func apply(seat: Int, _ action: Game.Action) -> ActionResult {
@@ -87,6 +93,9 @@ public final class SharedTable<Game: SharedGame> {
     /// A review sentence for the viewer, by its name in `words.js`.
     public func say(_ which: String) throws -> String { try rules.say(which, seat: viewer) }
 
+    /// Changes some of the settings. The game decides when each takes effect.
+    public func configure<Changes: Encodable>(_ changes: Changes) throws { try rules.configure(Wire.write(changes)) }
+
     private func refresh() throws {
         var s = state
         try Game.fill(&s, from: Wire.read(rules.view(seat: viewer)), viewer: viewer)
@@ -94,7 +103,7 @@ public final class SharedTable<Game: SharedGame> {
         for e in news.events {
             let kind = try Game.kind(e.kind)
             // A "you" line was written for this seat alone.
-            s[keyPath: Game.log].add(kind, e.text, seat: e.seat, cards: try e.card.map { [try Wire.card($0)] } ?? [],
+            s[keyPath: Game.log].add(kind, e.text, seat: e.seat ?? e.player, cards: try e.card.map { [try Wire.card($0)] } ?? [],
                                      audience: kind == .you ? viewer : nil)
         }
         let acting = try rules.seatToAct()
@@ -130,7 +139,9 @@ private struct Heard: Decodable {
     struct Event: Decodable {
         let kind: String
         let text: String
+        /// Some games call the seat "seat" and some "player".
         let seat: Int?
+        let player: Int?
         let card: String?
     }
     let events: [Event]
@@ -143,6 +154,8 @@ public struct WireAction: Codable {
     var card: String?
     var cards: [String]?
     var bid: Int?
+    var suit: String?
+    var alone: Bool?
 }
 
 /// A card that can't be seen has no id.

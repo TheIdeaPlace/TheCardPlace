@@ -81,7 +81,7 @@ final class ReviewTextTests: XCTestCase {
                        "From the blind: Ace of Spades, Ten of Spades. Then your hand. Your hand, 8 cards. Trump: Queen of Clubs, Jack of Diamonds. Non-trump: Ace of Clubs, Seven of Clubs, Ace of Spades, Ten of Spades, King of Spades, Nine of Hearts. Worth 41 points. You hold the Jack of Diamonds, the partner card, so you are playing alone.")
         XCTAssertEqual(SheepheadReview.describe(card("AS"), in: state, seat: 0), "Ace of Spades, Spades fail, 11 points, from the blind")
         XCTAssertEqual(SheepheadReview.status(state, seat: 0), "You picked. Bury 2 cards.")
-        XCTAssertEqual(SheepheadReview.status(state, seat: 1), "You picked and is burying.")
+        XCTAssertEqual(SheepheadReview.status(state, seat: 1), "You picked and are burying.")
         XCTAssertEqual(SheepheadReview.prompt(state, seat: 0), "You picked. Choose 2 cards to bury, then choose Bury.")
         XCTAssertEqual(state.log.events(for: 0).last?.text, "From the blind: Ace of Spades, Ten of Spades.")
         XCTAssertEqual(state.log.events(for: 1).last?.text, "You pick up the blind (2 cards).")
@@ -132,7 +132,7 @@ final class ReviewTextTests: XCTestCase {
         XCTAssertEqual(SheepheadReview.picker(state, seat: 1), "You are the picker. Somebody else holds the Jack of Diamonds and is your secret partner.")
         state.partnerRevealed = true
         XCTAssertEqual(SheepheadReview.picker(state, seat: 0), "Alice is the picker. You are the partner.")
-        XCTAssertEqual(SheepheadReview.picker(state, seat: 3), "Alice is the picker. You is the partner.")
+        XCTAssertEqual(SheepheadReview.picker(state, seat: 3), "Alice is the picker. You are the partner.")
         state.alone = true
         state.partner = nil
         XCTAssertEqual(SheepheadReview.picker(state, seat: 3), "Alice is the picker. The picker is playing alone.")
@@ -236,7 +236,7 @@ final class ReviewTextTests: XCTestCase {
         XCTAssertEqual(SheepheadReview.blindReveal(state),
                        "The blind, and what You buried (21 points, counted for the picker's team). Blind: Ace of Spades, Ten of Spades. Buried: Ace of Spades, Ten of Spades.")
         XCTAssertEqual(SheepheadReview.resultHeadline(state, seat: 0), "You \(r.pickerWins ? "win" : "lose") alone — \(r.label).")
-        XCTAssertEqual(SheepheadReview.resultHeadline(state, seat: 1), "You \(r.pickerWins ? "wins" : "loses") alone — \(r.label).")
+        XCTAssertEqual(SheepheadReview.resultHeadline(state, seat: 1), "You \(r.pickerWins ? "win" : "lose") alone — \(r.label).")
         XCTAssertEqual(state.log.events.last?.kind, .score)
         XCTAssertEqual(state.log.events.last?.cards, cards("AS", "TS", "AS", "TS"))
     }
@@ -253,7 +253,8 @@ final class ReviewTextTests: XCTestCase {
         XCTAssertEqual(SheepheadReview.blindReveal(state),
                        "Nobody picked, so the blind was worth \(SheepheadCards.sumPoints(blind)) to \(winner) with the last trick. Blind: \(blind.map(\.name).joined(separator: ", ")).")
         XCTAssertTrue(state.result!.summary.contains("The blind held \(blind[0].name) and \(blind[1].name), worth \(SheepheadCards.sumPoints(blind)), and went to \(winner) with the last trick."))
-        XCTAssertEqual(SheepheadReview.resultHeadline(state, seat: 0), "\(state.players[state.result!.winners[0]].name) wins the leaster with the fewest points.")
+        let best = state.players[state.result!.winners[0]].name
+        XCTAssertEqual(SheepheadReview.resultHeadline(state, seat: 0), "\(best) \(best == "You" ? "win" : "wins") the leaster with the fewest points.")
         XCTAssertEqual(SheepheadReview.blindReveal(position()), "")
     }
 

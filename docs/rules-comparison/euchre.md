@@ -18,6 +18,18 @@ Read at TheWorkBench `b70efa9` and TheCardPlace `0ba2d71`. Neither repo was chan
 - Swift: `TheWorkBench\thecardplace\ios\CardGamesKit\Sources\EuchreEngine\` (`EuchreGame`, `EuchreAI`, `EuchreCards`, `EuchreReview`) and `...\CardCore\` (`Card`, `Random`, `Events`). `Session` is `ios\TheCardPlace\Games\Euchre\EuchreSession.swift`; `AppSettings` is `ios\TheCardPlace\Shared\AppSettings.swift`.
 - C#: `TheCardPlace\src\TheCardPlace.Euchre\` and `TheCardPlace.Core\`. `Session`, `GameSession`, `Settings` and `GameKind` are in `TheCardPlace\src\TheCardPlace.Play\`.
 
+## Settled since
+
+Euchre on every platform now runs the JavaScript rules, so the rows about the engines no longer
+apply. What was decided for the ones a player could notice:
+
+- **D17, D18, D35, D38 and D40:** the Windows wording is used everywhere.
+- **D6, D9, D16, D37 and D42, and "Cards played" counting a card twice:** fixed.
+- **D34:** a new game says the opening sentence, and not the games won.
+- **D7, D8, D14, D32, D39, D41, D43 and D46:** not changed. Each platform keeps its own way of
+  starting over, choosing names and showing the end of a hand. The web keeps its shorter
+  announcements and its own reasons for a card that can't be played outside your turn.
+
 ## Differences
 
 | # | Area | JavaScript | Swift | C# | Kind |

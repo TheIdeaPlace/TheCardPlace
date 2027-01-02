@@ -13,6 +13,7 @@ namespace TheCardPlace.Sheephead;
 public static class SheepheadReview
 {
     private static string Name(SheepheadState state, int i) => state.Players[i].Name;
+    private static string Is(SheepheadState state, int i) => Name(state, i) + SheepheadGame.Vb(state, i, " is", " are");
 
     private static string Inv(int n) => SheepheadGame.Inv(n);
 
@@ -93,7 +94,7 @@ public static class SheepheadReview
         var led = C.EffectiveSuit(state.Trick[0].Card);
         var w = state.Trick[SheepheadGame.TrickWinnerIndex(state.Trick)];
         var pts = C.SumPoints(state.Trick.Select(t => t.Card));
-        return led.Name + " led. " + Name(state, w.Player) + " is winning with " + w.Card.Name + ". "
+        return led.Name + " led. " + Is(state, w.Player) + " winning with " + w.Card.Name + ". "
             + Prose.Count(pts, "point") + " in the trick so far.";
     }
 
@@ -132,11 +133,11 @@ public static class SheepheadReview
     public static string Picker(SheepheadState state, int seat)
     {
         if (state.Phase == SheepheadPhase.Idle) return "The hand has not been dealt.";
-        if (state.Phase == SheepheadPhase.Pick) return "Nobody has picked yet. " + Name(state, state.Turn) + " is deciding.";
+        if (state.Phase == SheepheadPhase.Pick) return "Nobody has picked yet. " + Is(state, state.Turn) + " deciding.";
         if (state.IsLeaster)
             return "Leaster. There is no picker; everyone plays for themselves and the fewest points wins. You must take at least one trick to be eligible.";
         if (state.Picker is not { } picker) return "No picker yet.";
-        var msg = picker == seat ? "You are the picker." : Name(state, picker) + " is the picker.";
+        var msg = picker == seat ? "You are the picker." : Is(state, picker) + " the picker.";
         if (!state.Spec.Partner) return msg + $" With {Inv(state.Seats)} players the picker always plays alone.";
 
         // Once the jack of diamonds has shown, everything is public.
@@ -144,15 +145,13 @@ public static class SheepheadReview
         {
             if (state.Alone) return msg + " The picker is playing alone.";
             var partner = state.Partner!.Value;
-            return msg + " " + (partner == seat ? "You are" : Name(state, partner) + " is") + " the partner.";
+            return msg + " " + (partner == seat ? "You are" : Is(state, partner)) + " the partner.";
         }
         // Still hidden. Only tell the player what their own cards entitle them to know.
-        // Known bug, kept to match Swift and the browser: during the bury the sides are not yet
-        // assigned (Alone is still false), so a picker who holds the jack of diamonds is told
-        // "Somebody else holds" it. Fix it in all three together.
+        // Alone is not settled until the bury, but the picker has seen the card by then.
         if (picker == seat)
         {
-            return msg + (state.Alone
+            return msg + (state.Alone || HoldsPartnerCard(state, seat)
                 ? " You have the Jack of Diamonds yourself, so you are playing alone. Nobody else knows that yet."
                 : " Somebody else holds the Jack of Diamonds and is your secret partner.");
         }
@@ -297,7 +296,7 @@ public static class SheepheadReview
                 : "Waiting for " + Name(state, state.Turn) + " to pick or pass.",
             SheepheadPhase.Bury => state.Picker == seat
                 ? $"You picked. Bury {Inv(d.Blind)} cards."
-                : Name(state, state.Picker ?? 0) + " picked and is burying.",
+                : Name(state, state.Picker ?? 0) + " picked and" + SheepheadGame.Vb(state, state.Picker ?? 0, " is", " are") + " burying.",
             SheepheadPhase.Play => $"Trick {Inv(TrickNumber(state, seat))} of {Inv(d.Hand)} — "
                 + (state.Turn == seat ? "your turn to play." : Name(state, state.Turn) + " to play."),
             _ => $"Hand {Inv(state.HandNumber)} complete.",
@@ -332,11 +331,11 @@ public static class SheepheadReview
     {
         if (state.Result is not { } r) return "";
         if (r.Leaster && r.Winners.Count > 0)
-            return Name(state, r.Winners[0]) + " wins the leaster with the fewest points.";
+            return Name(state, r.Winners[0]) + SheepheadGame.Vb(state, r.Winners[0], " wins", " win") + " the leaster with the fewest points.";
         if (state.Picker is not { } picker) return "";
         // One player takes a singular verb, two take a plural, and "You" takes the second person
         // either way.
-        var youAreThem = picker == seat && Name(state, seat).ToLowerInvariant() == "you";
+        var youAreThem = Name(state, picker).ToLowerInvariant() == "you";
         if (state.Alone)
         {
             return Name(state, picker)

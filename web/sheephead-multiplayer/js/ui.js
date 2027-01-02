@@ -8,7 +8,7 @@
 (function (global) {
   'use strict';
   var SH = global.SH;
-  var C = SH.Cards, G = SH.Game, AI = SH.AI;
+  var C = SH.Cards, G = SH.Game, AI = SH.AI, W = SH.Words;
 
   /* Friendly crew names for the computer players, drawn fresh each game so the
    * table is not the same faces every time. Kept short and distinct so they stay
@@ -125,7 +125,7 @@
     $('net-reconnect').addEventListener('click', reconnect);
     $('lobby-start').addEventListener('click', function () {
       var r = SH.Table.act({ type: 'start' });
-      if (r && r.ok === false) { alert_(r.reason + '.'); return; }
+      if (r && r.ok === false) { alert_(sentence(r.reason)); return; }
       lobbyStatus('Starting the game…');
     });
     $('lobby-leave').addEventListener('click', leaveTable);
@@ -165,7 +165,7 @@
       tick();
     });
     SH.Table.onRejected(function (info) {
-      if (info && info.reason) alert_(info.reason + '.');
+      if (info && info.reason) alert_(sentence(info.reason));
       markRefused(info);
     });
 
@@ -537,12 +537,21 @@
       ' in the game log. Press G to read it.');
   }
 
+  /* The engine's reasons are part of a sentence. This makes a whole one. */
+  function sentence(text) {
+    var t = String(text || '').trim();
+    if (!t) return '';
+    t = t.charAt(0).toUpperCase() + t.slice(1);
+    return /[.!?]$/.test(t) ? t : t + '.';
+  }
+
   function drain() {
     var evts = SH.Table.drainEvents();
     var recovered = 0;
     for (var i = 0; i < evts.length; i++) {
       var e = evts[i];
       var text = (!settings.verbose && e.textPlain) ? e.textPlain : e.text;
+      if (e.kind === 'error') text += ' Please export the game log so this can be looked at.';
       pushLog(e.kind, text);
       if (e.replay) { recovered++; continue; }
       /* Something happened at the table, so a mark saying "this card was
@@ -1298,40 +1307,7 @@
     if (state.phase === 'handOver') return 'Press N or Enter on Deal next hand.';
     // Manual pacing deliberately says nothing here: it would repeat after every
     // single play, which is exactly the sort of thing that wears thin fast.
-    if (!isHumanTurn()) return '';
-    var d = dealSpec();
-    if (state.phase === 'pick') {
-      return 'Your turn. Pick up the blind of ' + d.blind + ' cards, or pass? Press H to hear your hand.';
-    }
-    if (state.phase === 'bury') {
-      return 'You picked. Choose ' + d.blind + ' cards to bury, then activate the Bury button.';
-    }
-    if (state.phase === 'play') {
-      var n = state.trick.length;
-      if (n === 0) return 'Your lead. Trick ' + trickNumber() + ' of ' + d.hand + '.';
-      return 'Your turn to play. ' + describeTrickShort();
-    }
-    return '';
-  }
-
-  /* Which trick we are on, counted from the player's own remaining cards. */
-  function trickNumber() {
-    var d = dealSpec();
-    return Math.min(d.hand, d.hand - state.players[mySeat].hand.length + (inTrick(mySeat) ? 0 : 1));
-  }
-
-  function inTrick(p) {
-    return state.trick.some(function (t) { return t.player === p; });
-  }
-
-  function describeTrickShort() {
-    if (!state.trick.length) return 'Nothing played to this trick yet.';
-    var led = C.effSuit(state.trick[0].card);
-    var w = state.trick[G.trickWinnerIndex(state.trick)];
-    var pts = C.sumPoints(state.trick.map(function (t) { return t.card; }));
-    return (led === 'T' ? 'Trump' : C.SUIT_NAME[led]) + ' led. ' +
-      state.players[w.player].name + ' is winning with ' + C.name(w.card) + '. ' +
-      pts + (pts === 1 ? ' point' : ' points') + ' in the trick so far.';
+    return W.prompt(state, mySeat) + (state.phase === 'pick' && isHumanTurn() ? ' Press H to hear your hand.' : '');
   }
 
   /* ---------------- review keys ---------------- */
@@ -1339,126 +1315,19 @@
   function say(what) {
     if (!state) return;
     switch (what) {
-      case 'hand': announceRequested(textHand()); break;
-      case 'trick': announceRequested(textTrick()); break;
-      case 'last': announceRequested(textLastTrick()); break;
-      case 'score': announceRequested(textScores()); break;
-      case 'teams': announceRequested(textTeams()); break;
-      case 'count': announceRequested(textCount()); break;
-      case 'order': announceRequested(textOrder()); break;
+      case 'hand': announceRequested(W.hand(state, mySeat, !settings.verbose)); break;
+      case 'trick': announceRequested(W.trick(state, mySeat, !settings.verbose)); break;
+      case 'last': announceRequested(W.lastTrick(state)); break;
+      case 'score': announceRequested(W.scores(state, mySeat)); break;
+      case 'teams': announceRequested(W.picker(state, mySeat)); break;
+      case 'count': announceRequested(W.cardsPlayed(state)); break;
+      case 'order': announceRequested(W.playOrder(state, mySeat)); break;
       case 'who': announceRequested(textWho()); break;
       case 'repeat': announceRequested(lastSpoken || 'Nothing to repeat.'); break;
     }
   }
 
-  /* Every card is read out in full, both groups the same way. An earlier version
-   * shortened the non-trump cards to bare ranks under a suit heading ("Hearts:
-   * Ace, Eight"), which changes the pattern half way through the sentence and
-   * makes it harder to follow, not easier. */
-  function textHand() {
-    var hand = C.sortHand(state.players[mySeat].hand);
-    if (!hand.length) return 'Your hand is empty.';
-
-    // Just after picking, call out what came from the blind before anything else
-    // — that is the thing the picker actually needs to know right now.
-    var lead = '';
-    if (state.phase === 'bury' && state.picker === mySeat && state.pickedUp && state.pickedUp.length) {
-      lead = 'From the blind: ' + state.pickedUp.map(function (id) {
-        return C.name(C.get(id));
-      }).join(', ') + '. Then your hand. ';
-    }
-
-    var trump = [], fail = [];
-    hand.forEach(function (c) { (C.isTrump(c) ? trump : fail).push(c); });
-    var full = function (c) { return C.name(c); };
-
-    var parts = [];
-    parts.push(trump.length ? 'Trump: ' + trump.map(full).join(', ') : 'No trump');
-    parts.push(fail.length ? 'Non-trump: ' + fail.map(full).join(', ') : 'No non-trump cards');
-
-    var msg = lead + 'Your hand, ' + hand.length + (hand.length === 1 ? ' card. ' : ' cards. ') +
-      parts.join('. ') + '.';
-    if (settings.verbose) msg += ' Worth ' + C.sumPoints(hand) + ' points.';
-    if (dealSpec().partner && hasPartnerCard()) {
-      msg += ' You hold the Jack of Diamonds, ' + partnerCardMeaning() + '.';
-    }
-    return msg;
-  }
-
-  function textTrick() {
-    var d = dealSpec();
-    var head = 'Trick ' + trickNumber() + ' of ' + d.hand + '. ';
-    if (!state.trick.length) return head + 'Nothing played yet. ' + state.players[state.turn].name + ' to lead.';
-    var list = state.trick.map(function (t) {
-      return state.players[t.player].name + ', ' + (settings.verbose ? C.describe(t.card) : C.name(t.card));
-    }).join('. ');
-    return head + list + '. ' + describeTrickShort();
-  }
-
-  function textLastTrick() {
-    if (!state.lastTrick) return 'No trick has been completed yet this hand.';
-    var lt = state.lastTrick;
-    var list = lt.plays.map(function (t) {
-      return state.players[t.player].name + ', ' + C.name(t.card);
-    }).join('. ');
-    return 'Last trick. ' + list + '. ' + state.players[lt.winner].name + ' took it for ' + lt.points + ' points.';
-  }
-
-  function textScores() {
-    var hand = state.players.map(function (p) {
-      return p.name + ' ' + p.points + (p.tricksWon === 1 ? ', 1 trick' : ', ' + p.tricksWon + ' tricks');
-    }).join('. ');
-    var running = state.players.map(function (p) { return p.name + ' ' + p.score; }).join(', ');
-    var buried = '';
-    if (state.picker === mySeat && state.buried.length) {
-      buried = ' You buried ' + C.sumPoints(state.buried) + ' points.';
-    }
-    return 'This hand: ' + hand + '.' + buried + ' Running score: ' + running + '.';
-  }
-
-  function textTeams() {
-    if (!state) return '';
-    if (state.phase === 'pick') return 'Nobody has picked yet. ' + state.players[state.turn].name + ' is deciding.';
-    if (state.isLeaster) return 'Leaster. There is no picker; everyone plays for themselves and the fewest points wins. You must take at least one trick to be eligible.';
-    if (state.picker < 0) return 'No picker yet.';
-    var d = dealSpec();
-    var msg = state.picker === mySeat ? 'You are the picker.' : state.players[state.picker].name + ' is the picker.';
-    if (!d.partner) return msg + ' With ' + tableSize() + ' players the picker always plays alone.';
-
-    // Once the Jack of Diamonds has shown, everything is public.
-    if (state.partnerRevealed) {
-      return msg + (state.alone
-        ? ' The picker is playing alone.'
-        : ' ' + (state.partner === mySeat ? 'You are' : state.players[state.partner].name + ' is') + ' the partner.');
-    }
-    // Still hidden. Only tell the player what their own cards entitle them to know.
-    if (state.picker === mySeat) {
-      return msg + (state.alone
-        ? ' You have the Jack of Diamonds yourself, so you are playing alone. Nobody else knows that yet.'
-        : ' Somebody else holds the Jack of Diamonds and is your secret partner.');
-    }
-    if (state.partner === mySeat) {
-      return msg + ' You hold the Jack of Diamonds, so you are the secret partner. Nobody else knows yet.';
-    }
-    return msg + ' The Jack of Diamonds has not been played, so the partner is still unknown — ' +
-      'and the picker may be holding it and playing alone.';
-  }
-
-  /* Card counting aid. Uses only what the player could legitimately track:
-   * cards already played, their own hand, and their own buried cards. */
-  function textCount() {
-    /* WHAT HAS BEEN PLAYED. Not what has not — see the note in euchre's
-     * textCount. Naming the highest trump still out, and counting what nobody
-     * has seen of each suit, is the skill the game is made of. */
-    var trumpPlayed = state.played.filter(C.isTrump).length;
-    var parts = ['Trump played: ' + trumpPlayed + ' of 14.'];
-
-    C.FAIL_SUITS.forEach(function (s) {
-      var played = state.played.filter(function (c) { return !C.isTrump(c) && c.s === s; }).length;
-      parts.push(C.SUIT_NAME[s] + ': ' + played + ' of 6 played.');
-    });
-    return parts.join(' ');
-  }
+  /* The sentences are in words.js, which the Windows and iOS apps share. */
 
   /* ---------------- rendering ---------------- */
 
@@ -1478,25 +1347,7 @@
   }
 
   function renderStatus() {
-    var d = dealSpec();
-    var s;
-    if (state.phase === 'pick') {
-      s = isHumanTurn()
-        ? 'Your turn: pick up the blind (' + d.blind + ' cards) or pass?'
-        : 'Waiting for ' + state.players[state.turn].name + ' to pick or pass.';
-    } else if (state.phase === 'bury') {
-      s = state.picker === mySeat
-        ? 'You picked. Bury ' + d.blind + ' cards.'
-        : state.players[state.picker].name + ' picked and is burying.';
-    } else if (state.phase === 'play') {
-      s = 'Trick ' + trickNumber() + ' of ' + d.hand + ' — ' +
-        (isHumanTurn() ? 'your turn to play.' : state.players[state.turn].name + ' to play.');
-    } else if (state.phase === 'handOver') {
-      s = 'Hand ' + state.handNumber + ' complete.';
-    } else {
-      s = '';
-    }
-    el.status.textContent = s;
+    el.status.textContent = state.phase === 'idle' ? '' : W.status(state, mySeat);
   }
 
   /* What the action area should be showing. Rebuilding it every render destroyed
@@ -1585,7 +1436,7 @@
       // push the button itself off the bottom of a phone screen.
       var p = document.createElement('p');
       p.className = 'hint result-headline';
-      p.textContent = resultHeadline();
+      p.textContent = W.result(state, mySeat);
       box.appendChild(p);
       box.insertBefore(resultChips(), p);
       var nextNo = document.createElement('p');
@@ -1674,25 +1525,6 @@
   /* The result as a few scannable facts. Decorative: the summary paragraph
    * underneath says all of it in prose, so this is aria-hidden rather than
    * making a screen reader hear everything twice. */
-  /* One sentence: who won and how. The chips beside it carry the numbers. */
-  function resultHeadline() {
-    var r = state.result;
-    if (!r) return '';
-    if (r.leaster) {
-      return state.players[r.winners[0]].name + ' wins the leaster with the fewest points.';
-    }
-    // One player takes a singular verb, two take a plural, and "You" takes the
-    // second person either way.
-    var youAreThem = state.picker === mySeat && seatName(mySeat).toLowerCase() === 'you';
-    if (state.alone) {
-      return seatName(state.picker) +
-        (r.pickerWins ? (youAreThem ? ' win' : ' wins') : (youAreThem ? ' lose' : ' loses')) +
-        ' alone — ' + r.label + '.';
-    }
-    return seatName(state.picker) + ' and ' + seatName(state.partner) +
-      (r.pickerWins ? ' win' : ' lose') + ' — ' + r.label + '.';
-  }
-
   function resultChips() {
     var wrap = document.createElement('div');
     wrap.className = 'chips';
@@ -1739,53 +1571,8 @@
     return b;
   }
 
-  /* What holding the Jack of Diamonds means for this player right now. Only ever
-   * describes their own position — never anybody else's. */
-  /* The roles a seat may be shown as, from this player's point of view. The one
-   * place the disclosure rule lives, so the table and the spoken order can never
-   * drift apart and start revealing different things. */
-  function roleTags(i) {
-    var roles = [];
-    if (i === state.dealer) roles.push('dealer');
-    if (i === state.picker) {
-      roles.push('picker');
-      if (state.alone && (state.partnerRevealed || i === mySeat)) roles.push('alone');
-    }
-    if (!state.isLeaster && !state.alone && state.partner === i &&
-        (state.partnerRevealed || i === mySeat)) roles.push('partner');
-    if (state.isLeaster) roles.push('leaster');
-    return roles;
-  }
-
   function seatName(i) { return state.players[i].name; }
 
-  /* Why a card cannot be activated right now. Never says "not your turn" when it
-   * IS your turn — while deciding on the blind the cards are for review, which
-   * is a different thing entirely and worth saying accurately. */
-  function idleReason() {
-    if (state.phase === 'pick') {
-      return isHumanTurn()
-        ? 'for review while you decide whether to pick'
-        : 'for review, ' + seatName(state.turn) + ' is deciding whether to pick';
-    }
-    if (state.phase === 'bury') {
-      return state.picker === mySeat
-        ? 'for review while you choose what to bury'
-        : 'for review, ' + seatName(state.picker) + ' is burying';
-    }
-    if (state.phase === 'handOver') return 'the hand is over';
-    if (state.phase === 'play') return 'not your turn, ' + seatName(state.turn) + ' is to play';
-    return 'not playable right now';
-  }
-
-  function places(k) {
-    var words = ['', 'one place', 'two places', 'three places', 'four places', 'five places'];
-    return words[k] || k + ' places';
-  }
-
-  /* Where everyone sits in the running order. A sighted player reads this off
-   * the table; without it there is no way to know whether the picker plays
-   * before or after you, which changes what it is safe to lead. */
   /* WHO IS AT THE TABLE, AND WHAT SILENCE MEANS.
    *
    * Offline, waiting is bounded by the pace setting. Online it is unbounded, and
@@ -1817,7 +1604,7 @@
       var who = p.occupant === 'human' ? (i === mySeat ? 'you' : 'a person')
         : p.occupant === 'away' ? 'away, played by the computer'
           : 'the computer';
-      var roles = roleTags(i);
+      var roles = G.roleTags(state, i, mySeat);
       parts.push('Seat ' + (i + 1) + ', ' + p.name + ', ' + who +
         (roles.length ? ', ' + roles.join(', ') : '') + '.');
     }
@@ -1833,87 +1620,6 @@
     return parts.join(' ');
   }
 
-  function textOrder() {
-    if (!state) return '';
-    var n = tableSize();
-    var i, k, tags, line;
-    var list = [];
-
-    if (state.phase === 'pick') {
-      var decided = {};
-      state.pickLog.forEach(function (e) { decided[e.player] = e.action; });
-      var pickStart = (state.dealer + 1) % n;
-      for (k = 0; k < n; k++) {
-        i = (pickStart + k) % n;
-        tags = roleTags(i);
-        var st = decided[i] === 'pass' ? 'passed'
-          : decided[i] === 'pick' ? 'picked'
-            : i === state.turn ? 'deciding now' : 'still to decide';
-        list.push((k + 1) + ', ' + seatName(i) + (tags.length ? ', ' + tags.join(', ') : '') + ', ' + st);
-      }
-      return 'Picking order, starting to the dealer\'s left. ' + list.join('. ') + '.';
-    }
-
-    if (state.phase !== 'play' && state.phase !== 'handOver') {
-      return 'Seating order: ' + state.players.map(function (p) { return p.name; }).join(', ') + '.';
-    }
-
-    var startSeat = state.trick.length ? state.trick[0].player : state.leader;
-    var playedBy = {};
-    state.trick.forEach(function (t) { playedBy[t.player] = t.card; });
-
-    var youAt = -1, pickerAt = -1;
-    for (k = 0; k < n; k++) {
-      i = (startSeat + k) % n;
-      if (i === mySeat) youAt = k;
-      if (i === state.picker) pickerAt = k;
-      tags = roleTags(i);
-      line = (k + 1) + ', ' + seatName(i) + (tags.length ? ', ' + tags.join(', ') : '');
-      if (state.phase === 'play') {
-        line += ', ' + (playedBy[i] ? 'played ' + C.name(playedBy[i]) : 'to play');
-      }
-      list.push(line);
-    }
-
-    var msg = 'Play order for this trick, starting with the lead. ' + list.join('. ') + '.';
-
-    if (youAt === 0) msg += ' You lead.';
-    else if (youAt === n - 1) msg += ' You play last.';
-
-    if (!state.isLeaster && state.picker >= 0) {
-      if (state.picker === mySeat) {
-        msg += ' You are the picker.';
-      } else if (pickerAt >= 0 && youAt >= 0) {
-        var delta = pickerAt - youAt;
-        msg += delta > 0
-          ? ' The picker plays ' + places(delta) + ' after you.'
-          : ' The picker plays ' + places(-delta) + ' before you.';
-      }
-    }
-
-    if (state.phase === 'play') {
-      var after = [];
-      for (k = youAt + 1; k < n; k++) after.push(seatName((startSeat + k) % n));
-      if (youAt >= 0 && !playedBy[mySeat]) {
-        msg += after.length
-          ? ' ' + after.length + (after.length === 1 ? ' player plays' : ' players play') +
-            ' after you: ' + after.join(', ') + '.'
-          : ' Nobody plays after you.';
-      }
-    }
-    return msg;
-  }
-
-  function hasPartnerCard() {
-    return state.players[mySeat].hand.some(function (c) { return c.id === G.PARTNER_CARD; });
-  }
-
-  function partnerCardMeaning() {
-    if (state.picker < 0) return 'the partner card';
-    if (state.picker === mySeat) return 'the partner card, so you are playing alone';
-    return 'the partner card, so you are the picker\'s partner';
-  }
-
   /* The blind, revealed once the hand is over. Until then it is nobody's business:
    * during play this section stays hidden entirely. */
   function renderBlind() {
@@ -1923,16 +1629,7 @@
 
     var blind = state.dealt.blind.map(function (id) { return C.get(id); });
     var buried = state.buried.slice();
-    var note;
-    if (state.isLeaster) {
-      var last = state.trickLog.length ? state.trickLog[state.trickLog.length - 1] : null;
-      note = 'Nobody picked, so the blind was worth ' + C.sumPoints(blind) + ' to ' +
-        (last ? state.players[last.winner].name : 'whoever took the last trick') + ' with the last trick.';
-    } else {
-      note = 'The blind, and what ' + state.players[state.picker].name + ' buried (' +
-        C.sumPoints(buried) + ' points, counted for the picker\'s team).';
-    }
-    $('blind-note').textContent = note;
+    $('blind-note').textContent = W.reveal(state, mySeat, true);
 
     var box = el.blind;
     box.innerHTML = '';
@@ -2105,7 +1802,7 @@
 
       var label = C.describe(c) + ', card ' + (i + 1) + ' of ' + hand.length;
       if (justPicked[c.id]) label += ', from the blind';
-      if (isPartnerCard) label += ', ' + partnerCardMeaning();
+      if (isPartnerCard) label += ', ' + G.partnerCardMeaning(state, mySeat);
       if (handMode === 'bury') {
         b.setAttribute('aria-pressed', selected[c.id] ? 'true' : 'false');
         label += selected[c.id] ? ', selected to bury' : '';
@@ -2114,7 +1811,7 @@
         label += ', cannot be played, ' + G.illegalReason(state, mySeat, c.id);
       } else if (handMode === 'idle') {
         b.setAttribute('aria-disabled', 'true');
-        label += ', ' + idleReason();
+        label += ', ' + W.idle(state, mySeat);
       }
       b.setAttribute('aria-label', label);
       b.addEventListener('click', function () { activateCard(c.id, i); });
@@ -2176,7 +1873,7 @@
 
       // Roles must only show what this player is entitled to know: a hidden
       // partner, and a hidden "playing alone", stay off the table.
-      var roles = roleTags(i);
+      var roles = G.roleTags(state, i, mySeat);
       var cells = [
         /* The players table told every seat that SEAT 0 was them. A guest at
          * seat 1 read a table where somebody else was marked "(you)" and their
@@ -2324,7 +2021,7 @@
     }
     if (handMode === 'play') {
       if (!G.isLegal(state, mySeat, id)) {
-        alert_('You cannot play ' + C.name(C.get(id)) + '. ' + G.illegalReason(state, mySeat, id));
+        alert_('You cannot play the ' + C.name(C.get(id)) + ': ' + G.illegalReason(state, mySeat, id) + '.');
         return;
       }
       SH.Table.act({ type: 'play', card: id });
@@ -2333,19 +2030,17 @@
       tick();
       return;
     }
-    alert_('You cannot play a card right now: ' + idleReason() + '.');
+    alert_('You cannot play a card right now: ' + W.idle(state, mySeat) + '.');
   }
 
   function doBury() {
     var ids = Object.keys(selected);
     var d = dealSpec();
     if (ids.length !== d.blind) { alert_('Select exactly ' + d.blind + ' cards.'); return; }
-    var pts = C.sumPoints(ids.map(function (i) { return C.get(i); }));
     if (!SH.Table.act({ type: 'bury', cards: ids }).ok) { alert_('Those cards could not be buried.'); return; }
     refresh();
     selected = {};
     handFocus = 0;
-    speech.push('You buried ' + pts + ' points.');
     drain();
     tick();
   }
@@ -2745,7 +2440,7 @@
       var seat = document.createElement('div');
       seat.className = 'seat' + (state.turn === i && state.phase !== 'handOver' ? ' seat-turn' : '');
       seat.appendChild(span('seat-name', p.name));
-      seat.appendChild(span('seat-role', roleTags(i).join(', ')));
+      seat.appendChild(span('seat-role', G.roleTags(state, i, mySeat).join(', ')));
       var fan = span('seat-fan');
       for (var k = 0; k < p.hand.length; k++) fan.appendChild(span('back'));
       seat.appendChild(fan);

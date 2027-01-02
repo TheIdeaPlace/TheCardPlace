@@ -28,7 +28,7 @@
 (function (global) {
   'use strict';
   var SH = global.SH;
-  var C = SH.Cards, G = SH.Game, AI = SH.AI;
+  var C = SH.Cards, G = SH.Game, AI = SH.AI, W = SH.Words;
 
   /* Names for the computer player, drawn fresh each game. */
   var CREW_NAMES = [
@@ -81,7 +81,6 @@
   var timer = null;
   var speech = [];
   var lastSpoken = '';
-  var lastCount = '';            // the last count read out, for the L key
   var handMode = 'idle';         // idle | play | throw
   var selected = {};             // card id -> true, while choosing what to throw
   var handFocus = 0;
@@ -420,8 +419,8 @@
     selected = {};
     handFocus = 0;
     lastActionsKey = null;
-    /* Rule changes take effect at a hand boundary, never part way through a hand
-     * already being scored under the old rules. Offline only: online the rules
+    /* Rule changes are handed over at a hand boundary, never part way through a
+     * hand. The engine keeps the target a game started with until the next game. Offline only: online the rules
      * belong to the ROOM and are fixed when the table is made, or every client
      * would quietly overwrite them from its own saved settings on every deal. */
     if (local) RULE_FIELDS.forEach(function (k) { local.config[k] = settings[k]; });
@@ -487,7 +486,6 @@
       refusedCard = null;
 
       speech.push(text);
-      if (e.kind === 'count') lastCount = e.text;
       /* `phrase` is the shout without the name or the running score around it.
        * Older events, and any rebuilt from a log, will not carry one - fall
        * back to nothing rather than printing a whole sentence in the shout. */
@@ -1041,26 +1039,13 @@
     if (state.phase === 'gameOver') return 'Press N or Enter on Start a new game.';
     if (state.phase === 'roundOver') return 'Press N or Enter on Deal the next hand.';
     if (!myMove()) return '';
-    if (state.phase === 'cutForDeal') return 'Cut for deal. The lower card deals.';
-    if (state.phase === 'discard') {
-      return 'Choose two cards to throw to ' +
-        (state.dealer === mySeat ? 'your own crib' : opponentName() + '’s crib') +
-        '. Press H to hear your six.';
-    }
-    if (state.phase === 'count') {
-      return state.countStage === 2
-        ? 'Your crib to count. Press N to turn it over.'
-        : 'Your hand to count. Press N to count it.';
-    }
-    if (state.phase === 'play') {
-      var legal = G.legalPlays(state, mySeat);
-      if (!legal.length) return 'You cannot play. Say go.';
-      return 'Your turn. The count is ' + state.count + '.';
-    }
-    return '';
+    if (state.phase === 'count' && state.countStage === 2) return 'Your crib to count. Press N to turn it over.';
+    return W.prompt(state, mySeat) + (state.phase === 'discard' ? ' Press H to hear your six.'
+      : state.phase === 'count' ? ' Press N to count it.' : '');
   }
 
   function opponentName() { return state.players[G.other(mySeat)].name; }
+  function nameFor(i) { return i === mySeat ? 'you' : state.players[i].name; }
   function meName() { return state.players[mySeat].name; }
 
   /* ---------------- review keys ---------------- */
@@ -1070,146 +1055,20 @@
     switch (what) {
       case 'hand': announceRequested(textHand()); break;
       case 'play': announceRequested(textPlay()); break;
-      case 'last': announceRequested(lastCount || 'Nothing has been counted yet.'); break;
-      case 'score': announceRequested(textScore()); break;
-      case 'position': announceRequested(textPosition()); break;
-      case 'count': announceRequested(textSeen()); break;
+      case 'last': announceRequested(W.lastCount(state)); break;
+      case 'score': announceRequested(W.scores(state, mySeat)); break;
+      case 'position': announceRequested(W.crib(state, mySeat)); break;
+      case 'count': announceRequested(W.cardsPlayed(state, mySeat)); break;
       case 'who': announceRequested(textWho()); break;
       case 'repeat': announceRequested(lastSpoken || 'Nothing to repeat.'); break;
     }
   }
 
-  function textHand() {
-    var me = state.players[mySeat];
-    var cards = me.hand.filter(function (c) { return c.id; });
-    if (!cards.length) {
-      if (me.kept.length && me.kept[0].id) {
-        return 'You have played all four. You kept ' +
-          C.listNames(C.sortHand(me.kept)) + '.';
-      }
-      return 'Your hand is empty.';
-    }
-    var sorted = C.sortHand(cards);
-    var lead = 'Your ' + G.numWord(sorted.length) +
-      (sorted.length === 1 ? ' card: ' : ' cards: ');
-
-    if (state.phase === 'play') {
-      /* The count, then the cards. Which of them is too big to play is a rule
-       * and stays; what each one would make is a sum and does not. */
-      var parts = sorted.map(function (c) {
-        return C.name(c) + (state.count + C.value(c) > 31 ? ', too big to play' : '');
-      });
-      return 'The count is ' + state.count + '. ' + lead + parts.join('. ') + '.';
-    }
-
-    var msg = lead + sorted.map(function (c) { return C.describe(c); }).join(', ') + '.';
-    if (state.phase === 'discard' && !me.hasDiscarded) {
-      msg += ' Two of them go to ' +
-        (state.dealer === mySeat ? 'your own crib.' : opponentName() + '’s crib.');
-    }
-    if (state.starter) msg += ' The starter is the ' + C.describe(state.starter) + '.';
-    return msg;
-  }
-
-  function textPlay() {
-    if (state.phase !== 'play' && !state.pile.length) {
-      return 'The play has not started yet.';
-    }
-    var seq = state.pile.slice(state.runStart);
-    var head = 'The count is ' + state.count + '. ';
-    if (!seq.length) {
-      return head + (state.pile.length
-        ? 'Nothing down since the count reset. ' + nameFor(state.turn) + ' to lead.'
-        : nameFor(state.turn) + ' to lead.');
-    }
-    var down = seq.map(function (e) {
-      return nameFor(e.player) + ' the ' + C.name(e.card);
-    }).join(', then ');
-    var msg = head + 'Down this run: ' + down + '.';
-
-    if (state.phase === 'play' && state.turn === mySeat) {
-      var legal = G.legalPlays(state, mySeat);
-      /* The rule stays; the shopping list of best moves does not. Asking what
-       * is on the table should not come back with which card to play, any more
-       * than the cards themselves should carry their own arithmetic. */
-      if (!legal.length) {
-        msg += ' Nothing in your hand fits under thirty-one, so you must say go.';
-      }
-    }
-    return msg;
-  }
-
-  function nameFor(i) {
-    if (i < 0 || !state.players[i]) return 'nobody';
-    return i === mySeat ? 'you' : state.players[i].name;
-  }
-
-  function textScore() {
-    var target = state.config.targetScore || 121;
-    var me = state.players[mySeat].score, them = state.players[G.other(mySeat)].score;
-    var parts = ['You ' + me + ', ' + opponentName() + ' ' + them + ', playing to ' + target + '.'];
-    parts.push('You need ' + G.numWord(Math.max(0, target - me)) + ' more; ' +
-      opponentName() + ' needs ' + G.numWord(Math.max(0, target - them)) + '.');
-    if (state.gamesWon[0] || state.gamesWon[1]) {
-      parts.push('Games won: you ' + state.gamesWon[mySeat] + ', ' +
-        opponentName() + ' ' + state.gamesWon[G.other(mySeat)] + '.');
-    }
-    return parts.join(' ');
-  }
-
-  function textPosition() {
-    if (state.dealer < 0) return 'Nobody has dealt yet. Cut for deal to begin.';
-    var msg = (state.dealer === mySeat ? 'You dealt, so it is your crib.'
-      : opponentName() + ' dealt, so the crib is theirs.');
-    msg += ' ' + (state.starter
-      ? 'The starter is the ' + C.describe(state.starter) + '.'
-      : 'The starter has not been turned yet.');
-    if (state.phase === 'discard') {
-      var waiting = waitingFor();
-      msg += state.players[mySeat].hasDiscarded
-        ? ' Your two are in the crib; waiting for ' + opponentName() + '.'
-        : ' You still have to throw two.';
-      if (waiting < 0) msg += ' Both throws are in.';
-    }
-    if (state.phase === 'count') {
-      msg += ' Counting: ' + ['the non-dealer’s hand', 'the dealer’s hand', 'the crib'][state.countStage] +
-        ' next.';
-    }
-    if (state.crib.length) {
-      msg += ' The crib was ' + C.listNames(C.sortHand(state.crib)) + '.';
-    }
-    return msg;
-  }
-
-  /* What this seat has seen, and what could still come. Uses only cards that are
-   * face up plus its own — the same information the computer works from. */
-  /* WHAT HAS BEEN PLAYED THIS HAND, in the order it went down.
-   *
-   * This used to be a counting aid, and it was a thorough one: how many of the
-   * fifty-two you had seen, how many unseen cards would make thirty-one from
-   * here, how many would make fifteen, how many tens and fives were still out.
-   * All of it derived from what this seat legitimately knew, so nothing leaked.
-   * Working it out is also the whole of cribbage. A key that does it hands the
-   * game over, and hands it over unevenly, because the player opposite is still
-   * counting in their head.
-   *
-   * What is left is the record: the cards that have gone down, which both
-   * players watched land and either may recall. Where the count reset is marked,
-   * because that is the one thing about the record that changes what can be
-   * played onto it — and the T key reads only the live run, so this is the only
-   * place the earlier cards can be heard at all. */
-  function textSeen() {
-    if (!state.pile.length) {
-      return state.phase === 'play'
-        ? 'Nothing has been played yet this hand.'
-        : 'The play has not started yet.';
-    }
-    var parts = state.pile.map(function (e, i) {
-      return (i === state.runStart && i > 0 ? 'the count reset, then ' : '') +
-        nameFor(e.player) + ' the ' + C.name(e.card);
-    });
-    return 'Played this hand: ' + parts.join(', ') + '. The count is ' + state.count + '.';
-  }
+  /* The sentences are in words.js, which the Windows and iOS apps share. `true`
+   * leaves out what each card would make and score: here that is the player's
+   * to work out. */
+  function textHand() { return W.hand(state, mySeat, true); }
+  function textPlay() { return W.play(state, mySeat, true); }
 
   function textWho() {
     if (!state) return '';
@@ -1266,29 +1125,7 @@
   }
 
   function renderStatus() {
-    var s = '';
-    if (state.phase === 'cutForDeal') {
-      s = 'Cut for deal — the lower card deals and takes the first crib.';
-      if (state.cutForDeal && state.cutForDeal.tie) s += ' That was a tie; cut again.';
-    } else if (state.phase === 'discard') {
-      s = state.players[mySeat].hasDiscarded
-        ? 'Your two are in the crib. Waiting for ' + opponentName() + '.'
-        : 'Throw two cards to ' + (state.dealer === mySeat ? 'your crib.' : opponentName() + '’s crib.');
-    } else if (state.phase === 'play') {
-      s = 'The count is ' + state.count + ' — ' +
-        (state.turn === mySeat ? 'your turn.' : opponentName() + ' to play.');
-    } else if (state.phase === 'count') {
-      s = 'Counting: ' + ['the non-dealer’s hand', 'the dealer’s hand', 'the crib'][state.countStage] +
-        (state.turn === mySeat ? ' — yours to count.' : ' — ' + opponentName() + ' is counting.');
-    } else if (state.phase === 'roundOver') {
-      s = 'Hand ' + state.handNumber + ' complete. You ' + state.players[mySeat].score +
-        ', ' + opponentName() + ' ' + state.players[G.other(mySeat)].score + '.';
-    } else if (state.phase === 'gameOver') {
-      s = (state.gameWinner === mySeat ? 'You win' : opponentName() + ' wins') + ', ' +
-        state.players[state.gameWinner].score + ' to ' +
-        state.players[G.other(state.gameWinner)].score + '.';
-    }
-    el.status.textContent = s;
+    el.status.textContent = state.phase === 'idle' ? '' : W.status(state, mySeat);
   }
 
   function actionsKey() {
@@ -1354,7 +1191,7 @@
     if (state.phase === 'gameOver' || state.phase === 'roundOver') {
       var p = document.createElement('p');
       p.className = 'hint result-headline';
-      p.textContent = resultHeadline();
+      p.textContent = W.result(state, mySeat);
       box.appendChild(p);
       box.appendChild(button(state.phase === 'gameOver' ? 'Start a new game' : 'Deal the next hand',
         dealNext, true, 'N'));
@@ -1487,21 +1324,6 @@
     refresh();
     drain();
     tick();
-  }
-
-  function resultHeadline() {
-    if (state.phase === 'gameOver' && state.result) {
-      var won = state.gameWinner === mySeat;
-      return (won ? 'You win' : opponentName() + ' wins') + ', ' +
-        state.players[state.gameWinner].score + ' to ' +
-        state.players[G.other(state.gameWinner)].score +
-        (state.result.skunk ? ' — a ' + state.result.skunk + '.' : '.');
-    }
-    if (!state.result || !state.result.counts) return '';
-    return state.result.counts.map(function (c) {
-      return (c.who === mySeat ? 'your ' : opponentName() + '’s ') + c.kind + ' ' +
-        c.result.total;
-    }).join(', ') + '.';
   }
 
   function button(label, fn, primary, shortcut) {
@@ -1657,7 +1479,7 @@
         if (selected[c.id]) { tag = 'to the crib'; label += ', selected to throw'; }
       } else {
         b.setAttribute('aria-disabled', 'true');
-        label += ', ' + idleReason();
+        label += ', ' + W.idle(state, mySeat);
       }
 
       paintCard(b, c, { position: String(i + 1), tag: tag });
@@ -1667,14 +1489,6 @@
       b.addEventListener('focus', function () { handFocus = i; retab(); });
       el.hand.appendChild(b);
     });
-  }
-
-  function idleReason() {
-    if (state.phase === 'cutForDeal') return 'for review, nothing is dealt yet';
-    if (state.phase === 'discard') return 'for review, your throw is already in';
-    if (state.phase === 'play') return 'for review, ' + opponentName() + ' is to play';
-    if (state.phase === 'count') return 'for review while the hands are counted';
-    return 'not playable right now';
   }
 
   function retab() {
@@ -1854,7 +1668,7 @@
   function renderBoard() {
     var box = el.board;
     if (!box) return;
-    var target = state.config.targetScore || 121;
+    var target = G.targetOf(state);
     var key = target + ':' + mySeat + ':' + state.gameNumber;
     if (!board || board.key !== key || !box.contains(board.svg)) {
       box.innerHTML = '';
@@ -2071,7 +1885,7 @@
   function renderScore() {
     var tbody = el['score-table'].querySelector('tbody');
     tbody.innerHTML = '';
-    var target = state.config.targetScore || 121;
+    var target = G.targetOf(state);
     [mySeat, G.other(mySeat)].forEach(function (i) {
       var tr = document.createElement('tr');
       if (i === mySeat) tr.className = 'you';
@@ -2436,7 +2250,7 @@
     if (state) {
       L.push('Mode: ' + (SH.Table.isLocal() ? 'against the computer'
         : 'online table ' + (lobby.code || '?') + ', seat ' + (mySeat + 1)));
-      L.push('Rules: to ' + (state.config.targetScore || 121) +
+      L.push('Rules: to ' + G.targetOf(state) +
         ', ' + (state.config.difficulty || 'normal') + ' opponent');
       L.push('Position: hand ' + state.handNumber + ', phase ' + state.phase +
         ', count ' + state.count + ', score ' +

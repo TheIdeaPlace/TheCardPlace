@@ -19,10 +19,13 @@ let package = Package(
         // The same JavaScript rules the web and Windows run, in JavaScriptCore.
         .target(name: "SharedRules"),
         .testTarget(name: "SharedRulesTests", dependencies: ["SharedRules"]),
-        // The games that run on those rules so far, as the app's screens use them.
-        .target(name: "SharedTables", dependencies: ["CardCore", "HeartsEngine", "SharedRules", "SpadesEngine"]),
+        // The games on those rules, as the app's screens use them.
+        .target(name: "SharedTables",
+                dependencies: ["CardCore", "CribbageEngine", "EuchreEngine", "HeartsEngine", "SharedRules", "SheepheadEngine",
+                               "SpadesEngine"]),
         .testTarget(name: "SharedTablesTests",
-                    dependencies: ["CardCore", "HeartsEngine", "SharedRules", "SharedTables", "SpadesEngine"]),
+                    dependencies: ["CardCore", "CribbageEngine", "EuchreEngine", "HeartsEngine", "SharedRules", "SharedTables",
+                                   "SheepheadEngine", "SpadesEngine"]),
     ]
     + engines.map { .target(name: "\($0)Engine", dependencies: ["CardCore"]) }
     + engines.map { .testTarget(name: "\($0)EngineTests", dependencies: [.target(name: "\($0)Engine")]) },

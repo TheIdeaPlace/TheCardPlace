@@ -75,6 +75,12 @@
 
   function clone(x) { return x === null || x === undefined ? x : JSON.parse(JSON.stringify(x)); }
 
+  /* For a table saved before lastCount was kept. Counts are public. */
+  function lastCountIn(events) {
+    for (var i = events.length - 1; i >= 0; i--) if (events[i].kind === 'count') return events[i].text;
+    return '';
+  }
+
   function forSeat(state, seat) {
     var over = state.phase === 'roundOver' || state.phase === 'gameOver';
 
@@ -127,6 +133,9 @@
       config: config,
       players: players,
 
+      /* What this game is played to, which the setting in `config` may no longer be. */
+      target: state.target,
+
       gamesWon: state.gamesWon.slice(),
       gameNumber: state.gameNumber,
       gameOver: state.gameOver,
@@ -160,6 +169,7 @@
        * full reveals nothing that was not just said out loud. */
       countStage: state.countStage,
       countResults: clone(state.countResults),
+      lastCount: state.lastCount === undefined ? lastCountIn(state.events) : state.lastCount,
 
       /* The crib, and what each seat threw to it.
        *
