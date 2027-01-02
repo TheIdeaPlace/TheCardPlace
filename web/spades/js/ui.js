@@ -277,6 +277,7 @@
   }
 
   function statusText() {
+    if (stopped) return FAULT;
     return state.phase === 'idle' ? '' : W.status(state, mySeat);
   }
 
@@ -448,7 +449,7 @@
     h.hidden = empty;
     el.actions.hidden = empty;
     if (!empty) {
-      h.textContent = state.phase === 'bidding' && state.turn === mySeat
+      h.textContent = !stopped && state.phase === 'bidding' && state.turn === mySeat
         ? 'Your bid' : 'What you can do';
     }
   }
@@ -480,6 +481,11 @@
 
   function renderHand() {
     var hand = state.players[mySeat].hand;
+    /* Cards come and go ahead of the one being read, so its place changes. */
+    var active = global.document.activeElement;
+    if (active && el.hand.contains(active)) {
+      hand.forEach(function (c, i) { if (c.id === active.dataset.id) handFocus = i; });
+    }
     if (hand.length && handFocus >= hand.length) handFocus = hand.length - 1;
 
     if (!hand.length) {
@@ -548,13 +554,16 @@
       paintCard(b, c);
 
       /* Asked each time, because the button outlives its place in the hand. */
-      var here = function () { handFocus = Array.prototype.indexOf.call(el.hand.children, b); };
+      var here = function () {
+        handFocus = Array.prototype.indexOf.call(el.hand.children, b);
+        markTabStop();
+      };
       b.addEventListener('click', function () { here(); cardActivated(c); });
       b.addEventListener('focus', here);
       return b;
     }));
 
-    el['hand-hint'].textContent = handHint();
+    el['hand-hint'].textContent = stopped ? '' : handHint();
   }
 
   function bidButtonLabel(n) {
@@ -931,11 +940,17 @@
   function onFault() {
     if (!server || !state) return;
     stopped = true;
+    pushLog('info', FAULT);
     var active = global.document.activeElement;
     var onAction = !!active && el.actions.contains(active);
     render();
     say(FAULT, { assertive: true });
-    if (onAction) focusForTurn();
+    /* The control the player last used may have gone before the fault came. */
+    active = global.document.activeElement;
+    if (onAction || !active || active === global.document.body) {
+      var again = el.actions.querySelector('button');
+      if (again) again.focus();
+    }
   }
 
   function onTableChange() {
@@ -973,8 +988,11 @@
     /* Continue takes focus once, when the waiting starts. When it goes, focus
      * can't stay on it, whatever the setting. */
     else if (waitingForMe() ? !wasWaiting && settings.autofocus : onContinue) focusForTurn();
-    /* Nor on a card that has gone. If there is nothing to do yet, this leaves it. */
-    else if (lost) focusForTurn();
+    /* Nor on a card that has gone. With nothing to do yet, the next card has it. */
+    else if (lost) {
+      if (el.actions.querySelector('button')) focusForTurn();
+      else focusHand();
+    }
     wasWaiting = waitingForMe();
     lastMoment = moment;
   }
@@ -996,8 +1014,15 @@
     if (!cards.length) return;
     if (handFocus >= cards.length) handFocus = cards.length - 1;
     if (handFocus < 0) handFocus = 0;
-    cards.forEach(function (c, i) { c.setAttribute('tabindex', i === handFocus ? '0' : '-1'); });
+    markTabStop();
     cards[handFocus].focus();
+  }
+
+  /* Tab goes to the card last on, however it was reached. */
+  function markTabStop() {
+    el.hand.querySelectorAll('.card').forEach(function (c, i) {
+      c.setAttribute('tabindex', i === handFocus ? '0' : '-1');
+    });
   }
 
   /* Where the keyboard should be when it becomes the player's turn.
@@ -1091,7 +1116,7 @@
     /* A held key is one press. Focus goes from a card to Continue and stays
      * there, so Enter repeating would play the rest of the trick. */
     if (e.repeat && (e.key === 'n' || e.key === 'N' ||
-        (e.key === 'Enter' && (inHand || el.actions.contains(e.target))))) {
+        (e.key === 'Enter' && (inHand || e.target.id === 'tool-next' || el.actions.contains(e.target))))) {
       e.preventDefault();
       return;
     }

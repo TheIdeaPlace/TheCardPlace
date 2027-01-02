@@ -15,7 +15,8 @@ public static class EuchreGame
     public const int HandSize = 5;
     public const int KittySize = 3;
 
-    // Not % 2: .NET 10 can compile that, on Arm64, so that an odd seat gives -1.
+    // Not % 2: .NET 10 can compile that, on Arm64, so that an odd seat gives -1. The Spades comparison test
+    // failed on it in a Release build, and the "Engines on Arm64" job would again.
     public static int TeamOf(int i) => i & 1;
     public static int PartnerOf(int i) => (i + 2) % Seats;
 
